@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>お菓子ルーレット</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+      background: linear-gradient(155deg, #7dd3fc 0%, #bae6fd 48%, #f0f9ff 100%);
+    }
+
+    /* 横画面・縦画面のレスポンシブレイアウト */
+    .app-layout {
+      display: flex;
+      flex-direction: row;
+      width: 100%;
+      height: 100dvh;
+      padding: 1.25rem;
+      gap: 1.5rem;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .wheel-area {
+      flex: 0 0 58%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .control-area {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    /* 縦画面（ポートレート）の場合は上下配置へ切り替え */
+    @media (orientation: portrait) {
+      .app-layout {
+        flex-direction: column;
+        padding: 1rem;
+        gap: 1rem;
+      }
+
+      .wheel-area {
+        flex: 1 1 auto;
+        width: 100%;
+        height: auto;
+      }
+
+      .control-area {
+        flex: 0 0 auto;
+        width: 100%;
+        height: auto;
+        padding-bottom: 0.75rem;
+      }
+    }
+
+    /* スタートボタンの立体感・アニメーション */
+    .spin-btn {
+      background: linear-gradient(180deg, #ff5c7c 0%, #e11d48 100%);
+      border: 5px solid #ffffff;
+      box-shadow: 0 9px 0 #9f1239, 0 14px 24px rgba(225, 29, 72, 0.32);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+      white-space: nowrap;
+      line-height: 1.15;
+    }
+
+    .spin-btn:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .spin-btn:active:not(:disabled) {
+      transform: translateY(6px);
+      box-shadow: 0 3px 0 #9f1239, 0 6px 12px rgba(225, 29, 72, 0.28);
+    }
+
+    .spin-btn:disabled {
+      filter: grayscale(0.25) brightness(0.95);
+      cursor: not-allowed;
+      transform: translateY(4px);
+      box-shadow: 0 5px 0 #9f1239, 0 8px 16px rgba(225, 29, 72, 0.2);
+    }
+
+    /* 上部の針（ポインター）が弾むアニメーション */
+    @keyframes pointerBounce {
+      0% { transform: translateX(-50%) rotate(0deg); }
+      35% { transform: translateX(-50%) rotate(-14deg); }
+      100% { transform: translateX(-50%) rotate(0deg); }
+    }
+
+    .pointer-bounce {
+      animation: pointerBounce 0.14s ease-out;
+    }
+
+    /* 当選モーダルのポップイン */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.82); }
+      70% { opacity: 1; transform: scale(1.04); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .animate-pop-in {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 更新アイコンの回転 */
+    @keyframes iconSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .is-loading svg {
+      animation: iconSpin 0.8s linear infinite;
+    }
+  </style>
+</head>
+<body>
+  <!-- 背景に舞う雪用Canvas -->
+  <canvas id="snowCanvas" class="fixed inset-0 z-0 pointer-events-none"></canvas>
+
+  <!-- 右上の控えめなスプレッドシート再読み込みボタン -->
+  <button id="reloadBtn" type="button" title="スプレッドシートを再読み込み" aria-label="スプレッドシートを再読み込み"
+    class="fixed top-3 right-3 z-20 w-10 h-10 rounded-full bg-white/80 hover:bg-white text-sky-700 shadow-md border border-white flex items-center justify-center transition-all active:scale-90">
+    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+    </svg>
+  </button>
+
+  <!-- メインレイアウト -->
+  <main class="app-layout relative z-10">
+    <!-- 左側（縦画面時は上側）：ルーレット盤面 -->
+    <section id="wheelArea" class="wheel-area">
+      <div id="wheelWrapper" class="relative flex items-center justify-center">
+        <!-- 上部の針（ポインター） -->
+        <div id="pointer"
+          class="absolute -top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none origin-top drop-shadow-md">
+          <svg width="42" height="48" viewBox="0 0 42 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21 46L4 12C2.5 8.5 5 4 9 4H33C37 4 39.5 8.5 38 12L21 46Z" fill="#e11d48" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" />
+            <circle cx="21" cy="14" r="4.5" fill="#ffffff" />
+          </svg>
+        </div>
+
+        <!-- ルーレット盤面Canvas -->
+        <canvas id="wheelCanvas" class="block rounded-full drop-shadow-xl"></canvas>
+      </div>
+    </section>
+
+    <!-- 右側（縦画面時は下側）：スタートボタン -->
+    <section class="control-area">
+      <button id="spinBtn" type="button"
+        class="spin-btn w-full max-w-md py-5 sm:py-7 px-5 sm:px-7 rounded-[2rem] text-white font-black tracking-normal whitespace-nowrap flex items-center justify-center gap-2 overflow-hidden">
+        <span aria-hidden="true" class="text-[0.85em] opacity-95 shrink-0">❄</span>
+        <span id="spinBtnText" class="whitespace-nowrap">スタート！</span>
+      </button>
+    </section>
+  </main>
+
+  <!-- 紙吹雪用Canvas -->
+  <canvas id="confettiCanvas" class="fixed inset-0 z-30 pointer-events-none"></canvas>
+
+  <!-- 当選結果モーダル（背景タップでも閉じられる） -->
+  <div id="resultModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-sky-950/35 backdrop-blur-sm p-5 cursor-pointer">
+    <div class="animate-pop-in bg-white rounded-[2rem] shadow-2xl max-w-md w-full p-8 sm:p-10 text-center">
+      <p id="resultText" class="text-5xl sm:text-6xl font-black text-slate-800 break-words leading-tight mb-8">
+        1個
+      </p>
+      <button id="closeModalBtn" type="button"
+        class="w-full py-4 px-6 rounded-2xl bg-sky-700 hover:bg-sky-600 active:scale-95 text-white font-extrabold text-lg sm:text-xl transition-all shadow-md">
+        とじる
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * お菓子ルーレット（明るい冬仕様・Googleスプレッドシート連携・生スネアドラムロール＆クラッシュシンバル音付き）
+     */
+
+    // ==========================================
+    // 1. 設定・状態・DOM要素
+    // ==========================================
+    const SPREADSHEET_ID = '11YN5NB2h0TFJN_hFGfXAohrOUfNvIe9sO9_OoUwY1II';
+    const SHEET_GID = '0';
+
+    // GitHub Pagesで同じフォルダに配置するMP3ファイル名
+    // ※MP3が見つからない環境では、自動でブラウザ内蔵のドラム音に切り替わります
+    const DRUM_ROLL_MP3_URL = './drumroll.mp3';
+    const FINISH_CRASH_MP3_URL = './finish.mp3';
+
+    // 明るい冬モチーフのカラーパレット
+    const PALETTE = [
+      '#0284c7', // アイスブルー
+      '#f43f5e', // ウィンターベリー
+      '#38bdf8', // スカイブルー
+      '#f59e0b', // シャンパンゴールド
+      '#8b5cf6', // オーロラパープル
+      '#10b981', // モミの木グリーン
+      '#ec4899', // クランベリーピンク
+      '#06b6d4'  // クリスタルシアン
+    ];
+
+    // スプレッドシート読み込み失敗時のフォールバック項目
+    const DEFAULT_ITEMS = [
+      { label: '1個', weight: 40 },
+      { label: '2個', weight: 30 },
+      { label: '3個', weight: 15 },
+      { label: '5個', weight: 10 },
+      { label: 'もう1回！', weight: 5 }
+    ];
+
+    let items = [...DEFAULT_ITEMS];
+    let currentAngle = -Math.PI / 2;
+    let isSpinning = false;
+    let wheelSize = 320;
+
+    let snowFlakes = [];
+    let confettiParticles = [];
+    let confettiAnimId = null;
+
+    // DOM要素の取得
+    const snowCanvas = document.getElementById('snowCanvas');
+    const snowCtx = snowCanvas.getContext('2d');
+    const wheelArea = document.getElementById('wheelArea');
+    const wheelWrapper = document.getElementById('wheelWrapper');
+    const wheelCanvas = document.getElementById('wheelCanvas');
+    const ctx = wheelCanvas.getContext('2d');
+    const pointerEl = document.getElementById('pointer');
+    const spinBtn = document.getElementById('spinBtn');
+    const spinBtnText = document.getElementById('spinBtnText');
+    const reloadBtn = document.getElementById('reloadBtn');
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const confettiCtx = confettiCanvas.getContext('2d');
+    const resultModal = document.getElementById('resultModal');
+    const resultText = document.getElementById('resultText');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+
+    // ==========================================
+    // 2. Googleスプレッドシート連携（CSV取得＆パース）
+    // ==========================================
+
+    /** ダブルクォート対応のシンプルなCSV行パーサ */
+    function parseCSV(csvText) {
+      const rows = [];
+      let currentRow = [];
+      let currentVal = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < csvText.length; i++) {
+        const ch = csvText[i];
+        const nextCh = csvText[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && nextCh === '"') {
+            currentVal += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            currentVal += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            currentRow.push(currentVal.trim());
+            currentVal = '';
+          } else if (ch === '\r' || ch === '\n') {
+            if (ch === '\r' && nextCh === '\n') i++;
+            currentRow.push(currentVal.trim());
+            if (currentRow.some((cell) => cell !== '')) {
+              rows.push(currentRow);
+            }
+            currentRow = [];
+            currentVal = '';
+          } else {
+            currentVal += ch;
+          }
+        }
+      }
+
+      if (currentVal !== '' || currentRow.length > 0) {
+        currentRow.push(currentVal.trim());
+        if (currentRow.some((cell) => cell !== '')) {
+          rows.push(currentRow);
+        }
+      }
+      return rows;
+    }
+
+    /** 確率セルの文字列（例: "40%", "30", "12.5"）を数値に変換 */
+    function parseWeight(raw) {
+      if (raw === undefined || raw === null || raw === '') return NaN;
+      const cleaned = String(raw).replace(/[%％,\s]/g, '');
+      const num = Number(cleaned);
+      return Number.isFinite(num) && num >= 0 ? num : NaN;
+    }
+
+    /** Googleスプレッドシートから項目と確率を読み込む */
+    async function loadFromSpreadsheet() {
+      if (isSpinning) return;
+      reloadBtn.classList.add('is-loading');
+
+      const cacheBust = Date.now();
+      const urls = [
+        `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${SHEET_GID}&t=${cacheBust}`,
+        `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&gid=${SHEET_GID}&t=${cacheBust}`
+      ];
+
+      let loadedItems = [];
+
+      for (const url of urls) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) continue;
+
+          const text = await res.text();
+          // HTML（ログイン画面等）が返ってきた場合はスキップ
+          if (!text || text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+            continue;
+          }
+
+          const rows = parseCSV(text);
+          const parsed = [];
+
+          for (let i = 0; i < rows.length; i++) {
+            const label = (rows[i][0] || '').trim();
+            const rawWeight = rows[i][1];
+            if (!label) continue;
+
+            const weight = parseWeight(rawWeight);
+            // 1行目でB列が数値でない場合は見出し行とみなしてスキップ
+            if (i === 0 && Number.isNaN(weight)) {
+              continue;
+            }
+
+            parsed.push({
+              label,
+              weight: Number.isNaN(weight) ? 1 : weight
+            });
+          }
+
+          if (parsed.length > 0) {
+            loadedItems = parsed;
+            break;
+          }
+        } catch (err) {
+          // 次の取得URLにフォールバック
+        }
+      }
+
+      if (loadedItems.length > 0) {
+        items = loadedItems;
+      }
+
+      drawWheel();
+      setTimeout(() => {
+        reloadBtn.classList.remove('is-loading');
+      }, 350);
+    }
+
+    // ==========================================
+    // 3. サウンド制御（常にON・MP3優先／未設定時は内蔵ドラム音）
+    // ==========================================
+    let audioCtx = null;
+    let masterCompressor = null;
+    let noiseBuffer = null;
+    let drumRollTimer = null;
+    let activeRollBus = null;
+    let activeBuzzSource = null;
+
+    // 実際のMP3用Audioオブジェクト（URL設定時のみ使用）
+    const rollMp3Audio = DRUM_ROLL_MP3_URL ? new Audio(DRUM_ROLL_MP3_URL) : null;
+    const finishMp3Audio = FINISH_CRASH_MP3_URL ? new Audio(FINISH_CRASH_MP3_URL) : null;
+    let rollMp3Available = Boolean(rollMp3Audio);
+    let finishMp3Available = Boolean(finishMp3Audio);
+    if (rollMp3Audio) {
+      rollMp3Audio.loop = true;
+      rollMp3Audio.preload = 'auto';
+      rollMp3Audio.addEventListener('error', () => {
+        rollMp3Available = false;
+      });
+    }
+    if (finishMp3Audio) {
+      finishMp3Audio.preload = 'auto';
+      finishMp3Audio.addEventListener('error', () => {
+        finishMp3Available = false;
+      });
+    }
+
+    /** iPad/Android対応：ユーザー操作時にオーディオとMP3再生権限をアンロック */
+    function initAudio() {
+      // MP3設定時は、タップ直後に終了音も事前解放してiPadでの無音化を防ぐ
+      if (finishMp3Audio && finishMp3Available && finishMp3Audio.paused) {
+        finishMp3Audio.volume = 0;
+        const p = finishMp3Audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            finishMp3Audio.pause();
+            finishMp3Audio.currentTime = 0;
+            finishMp3Audio.volume = 1;
+          }).catch(() => {
+            finishMp3Audio.volume = 1;
+          });
+        }
+      }
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+
+        // 音割れを防ぎつつ生ドラムのアタックと音圧を出すコンプレッサー
+        masterCompressor = audioCtx.createDynamicsCompressor();
+        masterCompressor.threshold.setValueAtTime(-15, audioCtx.currentTime);
+        masterCompressor.knee.setValueAtTime(16, audioCtx.currentTime);
+        masterCompressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+        masterCompressor.attack.setValueAtTime(0.001, audioCtx.currentTime);
+        masterCompressor.release.setValueAtTime(0.12, audioCtx.currentTime);
+        masterCompressor.connect(audioCtx.destination);
+
+        // スネア響き線＆シンバル用のホワイトノイズバッファ（3秒分）を事前生成
+        const bufferSize = Math.floor(audioCtx.sampleRate * 3.0);
+        noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    /** 生スネアドラムの単発ストローク（クローズド・バズロール用の細かい粒） */
+    function scheduleSnareRollGrain(time, destNode, volume = 0.28, pitchOffset = 0) {
+      if (!audioCtx || !noiseBuffer) return;
+
+      // 1. スネア裏面の響き線（スナッピー）のザラッとした高域ノイズ
+      const wireSrc = audioCtx.createBufferSource();
+      wireSrc.buffer = noiseBuffer;
+      wireSrc.playbackRate.setValueAtTime(0.96 + Math.random() * 0.08, time);
+
+      const wireHp = audioCtx.createBiquadFilter();
+      wireHp.type = 'highpass';
+      wireHp.frequency.setValueAtTime(950, time);
+
+      const wireBp = audioCtx.createBiquadFilter();
+      wireBp.type = 'peaking';
+      wireBp.frequency.setValueAtTime(2900, time);
+      wireBp.Q.setValueAtTime(1.1, time);
+      wireBp.gain.setValueAtTime(5, time);
+
+      const wireGain = audioCtx.createGain();
+      wireGain.gain.setValueAtTime(0.001, time);
+      wireGain.gain.linearRampToValueAtTime(volume, time + 0.003);
+      wireGain.gain.exponentialRampToValueAtTime(0.015, time + 0.068);
+
+      wireSrc.connect(wireHp);
+      wireHp.connect(wireBp);
+      wireBp.connect(wireGain);
+      wireGain.connect(destNode);
+
+      const offset = Math.random() * 1.5;
+      wireSrc.start(time, offset, 0.075);
+
+      // 2. スネアのシェル＆ヘッド胴鳴り（200Hz付近のパンッという芯）
+      const shellOsc = audioCtx.createOscillator();
+      const shellGain = audioCtx.createGain();
+      shellOsc.type = 'triangle';
+      shellOsc.frequency.setValueAtTime(215 + pitchOffset, time);
+      shellOsc.frequency.exponentialRampToValueAtTime(148 + pitchOffset * 0.5, time + 0.038);
+
+      shellGain.gain.setValueAtTime(0.001, time);
+      shellGain.gain.linearRampToValueAtTime(volume * 0.55, time + 0.002);
+      shellGain.gain.exponentialRampToValueAtTime(0.001, time + 0.042);
+
+      shellOsc.connect(shellGain);
+      shellGain.connect(destNode);
+      shellOsc.start(time);
+      shellOsc.stop(time + 0.048);
+    }
+
+    /** 回転中の生スネアドラムロール開始（MP3設定時はMP3を優先再生） */
+    function startDrumRoll(durationMs) {
+      stopDrumRoll();
+
+      if (rollMp3Audio && rollMp3Available) {
+        try {
+          rollMp3Audio.currentTime = 0;
+          rollMp3Audio.volume = 1;
+          const p = rollMp3Audio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              rollMp3Available = false;
+              startSynthDrumRoll(durationMs);
+            });
+          }
+          return;
+        } catch (_) {
+          rollMp3Available = false;
+        }
+      }
+
+      startSynthDrumRoll(durationMs);
+    }
+
+    /** ブラウザ内蔵の生スネアドラムロール（MP3未配置時のフォールバック） */
+    function startSynthDrumRoll(durationMs) {
+      if (!audioCtx || !masterCompressor || !noiseBuffer) return;
+
+      const now = audioCtx.currentTime;
+      const rollBus = audioCtx.createGain();
+      rollBus.gain.setValueAtTime(1.0, now);
+      rollBus.connect(masterCompressor);
+      activeRollBus = rollBus;
+
+      // 響き線が絶えず震え続けるベース・バズ層（ロールの隙間を埋めてリアルな連続感を出す）
+      const buzzSrc = audioCtx.createBufferSource();
+      buzzSrc.buffer = noiseBuffer;
+      buzzSrc.loop = true;
+
+      const buzzBp = audioCtx.createBiquadFilter();
+      buzzBp.type = 'bandpass';
+      buzzBp.frequency.setValueAtTime(2400, now);
+      buzzBp.Q.setValueAtTime(0.85, now);
+
+      const buzzGain = audioCtx.createGain();
+      buzzGain.gain.setValueAtTime(0.09, now);
+      buzzGain.gain.linearRampToValueAtTime(0.16, now + durationMs / 1000);
+
+      buzzSrc.connect(buzzBp);
+      buzzBp.connect(buzzGain);
+      buzzGain.connect(rollBus);
+      buzzSrc.start(now);
+      activeBuzzSource = buzzSrc;
+
+      // Web Audio高精度ルックアヘッド・スケジューラで左右スティックの高速バウンスを刻む
+      const startPerf = performance.now();
+      let nextNoteTime = now + 0.005;
+      let strokeCount = 0;
+
+      const scheduler = () => {
+        if (!isSpinning || !activeRollBus) return;
+
+        const elapsed = performance.now() - startPerf;
+        const progress = Math.min(elapsed / durationMs, 1);
+
+        // 120ms先までまとめてオーディオクロック上に正確に予約（描画負荷による音ズレ防止）
+        while (nextNoteTime < audioCtx.currentTime + 0.12) {
+          const handCycle = strokeCount % 4; // 左右のダブルバウンス（R-r-L-l）
+          const isPrimaryStroke = handCycle === 0 || handCycle === 2;
+          const isRightHand = handCycle < 2;
+
+          const baseVol = 0.24 + progress * 0.14;
+          const strokeVol = isPrimaryStroke
+            ? baseVol * (0.95 + Math.random() * 0.15)
+            : baseVol * (0.68 + Math.random() * 0.14);
+
+          const pitchShift = (isRightHand ? 8 : -6) + (Math.random() - 0.5) * 6;
+          scheduleSnareRollGrain(nextNoteTime, rollBus, strokeVol, pitchShift);
+
+          // 1秒あたり約30〜34打の密なスネアロール間隔
+          const stepSec = isPrimaryStroke ? 0.026 : 0.034;
+          nextNoteTime += stepSec + (Math.random() - 0.5) * 0.003;
+          strokeCount++;
+        }
+
+        drumRollTimer = setTimeout(scheduler, 35);
+      };
+
+      scheduler();
+    }
+
+    /** ドラムロールをピタッと停止 */
+    function stopDrumRoll() {
+      if (rollMp3Audio) {
+        try {
+          rollMp3Audio.pause();
+          rollMp3Audio.currentTime = 0;
+        } catch (_) {}
+      }
+      if (drumRollTimer) {
+        clearTimeout(drumRollTimer);
+        drumRollTimer = null;
+      }
+      if (activeBuzzSource) {
+        try {
+          activeBuzzSource.stop();
+        } catch (_) {}
+        activeBuzzSource = null;
+      }
+      if (audioCtx && activeRollBus) {
+        try {
+          const now = audioCtx.currentTime;
+          activeRollBus.gain.cancelScheduledValues(now);
+          activeRollBus.gain.setValueAtTime(activeRollBus.gain.value, now);
+          activeRollBus.gain.linearRampToValueAtTime(0.0001, now + 0.015);
+        } catch (_) {}
+        activeRollBus = null;
+      }
+    }
+
+    /** 決定時の生ドラム・クラッシュシンバル音（MP3設定時はMP3を優先再生） */
+    function playCrashFinish() {
+      if (finishMp3Audio && finishMp3Available) {
+        try {
+          finishMp3Audio.currentTime = 0;
+          finishMp3Audio.volume = 1;
+          const p = finishMp3Audio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              finishMp3Available = false;
+              playSynthCrashFinish();
+            });
+          }
+          return;
+        } catch (_) {
+          finishMp3Available = false;
+        }
+      }
+
+      playSynthCrashFinish();
+    }
+
+    /** ブラウザ内蔵のクラッシュシンバル音（MP3未配置時のフォールバック） */
+    function playSynthCrashFinish() {
+      if (!audioCtx || !masterCompressor || !noiseBuffer) return;
+      try {
+        const now = audioCtx.currentTime;
+
+        // 1. バスドラムの重みのあるアタック（「ドン！」）
+        const kickOsc = audioCtx.createOscillator();
+        const kickGain = audioCtx.createGain();
+        kickOsc.type = 'sine';
+        kickOsc.frequency.setValueAtTime(155, now);
+        kickOsc.frequency.exponentialRampToValueAtTime(46, now + 0.13);
+        kickGain.gain.setValueAtTime(0.75, now);
+        kickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        kickOsc.connect(kickGain);
+        kickGain.connect(masterCompressor);
+        kickOsc.start(now);
+        kickOsc.stop(now + 0.28);
+
+        // 2. スネアドラムの鋭い同時ヒット（「タン！」）
+        const snareBody = audioCtx.createOscillator();
+        const snareBodyGain = audioCtx.createGain();
+        snareBody.type = 'triangle';
+        snareBody.frequency.setValueAtTime(225, now);
+        snareBody.frequency.exponentialRampToValueAtTime(130, now + 0.09);
+        snareBodyGain.gain.setValueAtTime(0.55, now);
+        snareBodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        snareBody.connect(snareBodyGain);
+        snareBodyGain.connect(masterCompressor);
+        snareBody.start(now);
+        snareBody.stop(now + 0.13);
+
+        const snareSnap = audioCtx.createBufferSource();
+        snareSnap.buffer = noiseBuffer;
+        const snareBp = audioCtx.createBiquadFilter();
+        snareBp.type = 'bandpass';
+        snareBp.frequency.setValueAtTime(2200, now);
+        snareBp.Q.setValueAtTime(0.8, now);
+        const snareSnapGain = audioCtx.createGain();
+        snareSnapGain.gain.setValueAtTime(0.52, now);
+        snareSnapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        snareSnap.connect(snareBp);
+        snareBp.connect(snareSnapGain);
+        snareSnapGain.connect(masterCompressor);
+        snareSnap.start(now, 0, 0.22);
+
+        // 3. クラッシュシンバルの金属倍音成分（非整数倍音オシレーター群でリアルな真鍮の響きを合成）
+        const metallicBus = audioCtx.createBiquadFilter();
+        metallicBus.type = 'highpass';
+        metallicBus.frequency.setValueAtTime(2600, now);
+
+        const metallicGain = audioCtx.createGain();
+        metallicGain.gain.setValueAtTime(0.001, now);
+        metallicGain.gain.linearRampToValueAtTime(0.24, now + 0.006);
+        metallicGain.gain.exponentialRampToValueAtTime(0.04, now + 0.45);
+        metallicGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.2);
+
+        metallicBus.connect(metallicGain);
+        metallicGain.connect(masterCompressor);
+
+        const cymbalPartials = [347, 513, 739, 1087, 1543, 2179, 3119, 4271];
+        cymbalPartials.forEach((freq) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.connect(metallicBus);
+          osc.start(now);
+          osc.stop(now + 2.25);
+        });
+
+        // 4. クラッシュシンバルの初期インパクト（「バシャッ！」という中域の広がり）
+        const crashMid = audioCtx.createBufferSource();
+        crashMid.buffer = noiseBuffer;
+        const crashMidBp = audioCtx.createBiquadFilter();
+        crashMidBp.type = 'bandpass';
+        crashMidBp.frequency.setValueAtTime(2400, now);
+        crashMidBp.Q.setValueAtTime(0.65, now);
+        const crashMidGain = audioCtx.createGain();
+        crashMidGain.gain.setValueAtTime(0.001, now);
+        crashMidGain.gain.linearRampToValueAtTime(0.58, now + 0.005);
+        crashMidGain.gain.exponentialRampToValueAtTime(0.11, now + 0.35);
+        crashMidGain.gain.exponentialRampToValueAtTime(0.001, now + 1.65);
+        crashMid.connect(crashMidBp);
+        crashMidBp.connect(crashMidGain);
+        crashMidGain.connect(masterCompressor);
+        crashMid.start(now, 0.1, 1.75);
+
+        // 5. クラッシュシンバルの煌びやかな高域シマー余韻（「シャーーーーーン……」約2.6秒減衰）
+        const crashHigh = audioCtx.createBufferSource();
+        crashHigh.buffer = noiseBuffer;
+        const crashHighHp = audioCtx.createBiquadFilter();
+        crashHighHp.type = 'highpass';
+        crashHighHp.frequency.setValueAtTime(5200, now);
+        const crashHighGain = audioCtx.createGain();
+        crashHighGain.gain.setValueAtTime(0.001, now);
+        crashHighGain.gain.linearRampToValueAtTime(0.52, now + 0.008);
+        crashHighGain.gain.exponentialRampToValueAtTime(0.16, now + 0.55);
+        crashHighGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.6);
+        crashHigh.connect(crashHighHp);
+        crashHighHp.connect(crashHighGain);
+        crashHighGain.connect(masterCompressor);
+        crashHigh.start(now, 0.2, 2.7);
+      } catch (e) {
+        // 再生エラーは無視
+      }
+    }
+
+    // ==========================================
+    // 4. 高DPI対応Canvasリサイズ＆均等盤面描画・雪アニメーション
+    // ==========================================
+
+    /** 雪パーティクルの初期化 */
+    function initSnowflakes() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const count = Math.min(75, Math.max(35, Math.floor((w * h) / 18000)));
+      snowFlakes = [];
+      for (let i = 0; i < count; i++) {
+        snowFlakes.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 1.5 + Math.random() * 3.5,
+          vy: 0.45 + Math.random() * 1.15,
+          vx: (Math.random() - 0.5) * 0.6,
+          phase: Math.random() * Math.PI * 2,
+          opacity: 0.45 + Math.random() * 0.5
+        });
+      }
+    }
+
+    /** 背景の雪アニメーションループ（明るい背景でもくっきり見える雪） */
+    function animateSnow() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      snowCtx.clearRect(0, 0, w, h);
+
+      snowCtx.save();
+      snowCtx.shadowColor = 'rgba(2, 132, 199, 0.25)';
+      snowCtx.shadowBlur = 4;
+
+      for (let i = 0; i < snowFlakes.length; i++) {
+        const s = snowFlakes[i];
+        s.phase += 0.015;
+        s.y += s.vy;
+        s.x += s.vx + Math.sin(s.phase) * 0.35;
+
+        if (s.y > h + 8) {
+          s.y = -8;
+          s.x = Math.random() * w;
+        }
+        if (s.x > w + 8) {
+          s.x = -8;
+        } else if (s.x < -8) {
+          s.x = w + 8;
+        }
+
+        snowCtx.beginPath();
+        snowCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        snowCtx.fillStyle = `rgba(255, 255, 255, ${s.opacity})`;
+        snowCtx.fill();
+      }
+
+      snowCtx.restore();
+      requestAnimationFrame(animateSnow);
+    }
+
+    /** スタートボタンの文字を改行しない範囲で最大サイズに自動調整 */
+    function fitSpinButtonText() {
+      if (!spinBtn) return;
+      const maxSize = 64;
+      const minSize = 18;
+      let size = maxSize;
+      spinBtn.style.fontSize = `${size}px`;
+
+      // ボタン幅に収まるまでフォントサイズを段階的に調整
+      while (spinBtn.scrollWidth > spinBtn.clientWidth && size > minSize) {
+        size -= 1;
+        spinBtn.style.fontSize = `${size}px`;
+      }
+    }
+
+    /** コンテナサイズに合わせてCanvasを高DPIリサイズ */
+    function resizeCanvases() {
+      const rect = wheelArea.getBoundingClientRect();
+      const maxDim = Math.min(rect.width, rect.height);
+      wheelSize = Math.max(200, Math.floor(maxDim - 24));
+
+      const dpr = window.devicePixelRatio || 1;
+      wheelWrapper.style.width = `${wheelSize}px`;
+      wheelWrapper.style.height = `${wheelSize}px`;
+
+      wheelCanvas.style.width = `${wheelSize}px`;
+      wheelCanvas.style.height = `${wheelSize}px`;
+      wheelCanvas.width = Math.floor(wheelSize * dpr);
+      wheelCanvas.height = Math.floor(wheelSize * dpr);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // 背景の雪Canvasも画面全体に合わせる
+      snowCanvas.width = Math.floor(window.innerWidth * dpr);
+      snowCanvas.height = Math.floor(window.innerHeight * dpr);
+      snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      initSnowflakes();
+
+      // 紙吹雪Canvasも画面全体に合わせる
+      confettiCanvas.width = Math.floor(window.innerWidth * dpr);
+      confettiCanvas.height = Math.floor(window.innerHeight * dpr);
+      confettiCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      fitSpinButtonText();
+      drawWheel();
+    }
+
+    /** 中央に雪の結晶を描画 */
+    function drawSnowflakeIcon(cx, cy, radius) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = Math.max(2, radius * 0.14);
+      ctx.lineCap = 'round';
+
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.rotate((Math.PI / 3) * i);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -radius);
+        // 枝分かれ
+        ctx.moveTo(0, -radius * 0.55);
+        ctx.lineTo(-radius * 0.25, -radius * 0.78);
+        ctx.moveTo(0, -radius * 0.55);
+        ctx.lineTo(radius * 0.25, -radius * 0.78);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    /** 均等幅でルーレット盤面を描画 */
+    function drawWheel() {
+      const count = items.length;
+      if (count === 0) return;
+
+      const cx = wheelSize / 2;
+      const cy = wheelSize / 2;
+      const outerRadius = wheelSize / 2 - 8;
+      const sliceAngle = (Math.PI * 2) / count;
+
+      ctx.clearRect(0, 0, wheelSize, wheelSize);
+
+      // 外枠の雪＆氷の二重リム（明るい背景に映える純白リム）
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerRadius + 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#bae6fd';
+      ctx.stroke();
+      ctx.restore();
+
+      // 各セクションを均等に描画
+      for (let i = 0; i < count; i++) {
+        const startAngle = currentAngle + i * sliceAngle;
+        const endAngle = startAngle + sliceAngle;
+        const color = PALETTE[i % PALETTE.length];
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, outerRadius, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        // 区切り線
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        // テキスト描画（中央から外周方向へ配置）
+        const midAngle = startAngle + sliceAngle / 2;
+        ctx.translate(cx, cy);
+        ctx.rotate(midAngle);
+
+        const label = items[i].label;
+        const maxTextWidth = outerRadius * 0.56;
+        let fontSize = Math.max(14, Math.min(32, Math.floor(outerRadius * 0.145)));
+        if (count > 8) {
+          fontSize = Math.max(12, Math.floor(fontSize * (8 / count)));
+        }
+
+        ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', sans-serif`;
+        while (ctx.measureText(label).width > maxTextWidth && fontSize > 11) {
+          fontSize -= 1;
+          ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', sans-serif`;
+        }
+
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+
+        // 読みやすさのための薄いドロップシャドウ
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.fillText(label, outerRadius * 0.86 + 1.5, 1.5);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, outerRadius * 0.86, 0);
+        ctx.restore();
+      }
+
+      // 中央の装飾ハブ（雪の結晶モチーフ）
+      const centerRadius = Math.max(24, outerRadius * 0.17);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, centerRadius, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+      ctx.shadowBlur = 10;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, centerRadius * 0.82, 0, Math.PI * 2);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fill();
+      ctx.restore();
+
+      drawSnowflakeIcon(cx, cy, centerRadius * 0.55);
+    }
+
+    // ==========================================
+    // 5. 重み付き抽選＆滑らかな回転アニメーション
+    // ==========================================
+
+    /** スプレッドシートの確率（重み）に従って当選インデックスを決定 */
+    function pickWeightedIndex() {
+      const totalWeight = items.reduce((sum, item) => sum + Math.max(0, item.weight), 0);
+
+      // 全ての重みが0の場合は均等抽選にフォールバック
+      if (totalWeight <= 0) {
+        return Math.floor(Math.random() * items.length);
+      }
+
+      let r = Math.random() * totalWeight;
+      for (let i = 0; i < items.length; i++) {
+        const w = Math.max(0, items[i].weight);
+        if (w <= 0) continue;
+        r -= w;
+        if (r <= 0) {
+          return i;
+        }
+      }
+      return items.length - 1;
+    }
+
+    /** 現在の角度で上部の針（-PI/2）が指しているインデックスを取得 */
+    function getIndexAtPointer(angle) {
+      const count = items.length;
+      const twoPi = Math.PI * 2;
+      const sliceAngle = twoPi / count;
+      const pointerAngle = -Math.PI / 2;
+      const normalized = (((pointerAngle - angle) % twoPi) + twoPi) % twoPi;
+      return Math.floor(normalized / sliceAngle) % count;
+    }
+
+    /** 針を軽く弾ませる */
+    function bouncePointer() {
+      pointerEl.classList.remove('pointer-bounce');
+      void pointerEl.offsetWidth;
+      pointerEl.classList.add('pointer-bounce');
+    }
+
+    /** イージング関数（最後にかけて滑らかに減速） */
+    function easeOutQuart(t) {
+      return 1 - Math.pow(1 - t, 4);
+    }
+
+    /** ルーレット回転開始 */
+    function startSpin() {
+      if (isSpinning || items.length === 0) return;
+
+      // ユーザー操作をトリガーにオーディオを有効化
+      initAudio();
+
+      isSpinning = true;
+      spinBtn.disabled = true;
+      reloadBtn.disabled = true;
+      spinBtnText.textContent = '回転中...';
+      fitSpinButtonText();
+
+      // 当選する項目を確率に基づいて決定
+      const winningIndex = pickWeightedIndex();
+
+      const count = items.length;
+      const twoPi = Math.PI * 2;
+      const sliceAngle = twoPi / count;
+
+      // 当選マスの内側（端を避けた18%〜82%の位置）にピタリと止まる角度を計算
+      const randomOffsetInSlice = (0.18 + Math.random() * 0.64) * sliceAngle;
+      const targetPointerPos = -Math.PI / 2 - (winningIndex * sliceAngle + randomOffsetInSlice);
+
+      // 現在の角度から時計回りに 6〜8回転 プラスして目標角度へ到達させる
+      const extraSpins = (6 + Math.floor(Math.random() * 3)) * twoPi;
+      const currentMod = ((currentAngle % twoPi) + twoPi) % twoPi;
+      const targetMod = ((targetPointerPos % twoPi) + twoPi) % twoPi;
+      let delta = targetMod - currentMod;
+      if (delta <= 0) {
+        delta += twoPi;
+      }
+
+      const startAngle = currentAngle;
+      const targetAngle = startAngle + extraSpins + delta;
+
+      const duration = 4500; // 4.5秒
+      const startTime = performance.now();
+      let prevIndex = getIndexAtPointer(currentAngle);
+
+      // 回転中のドラムロール開始
+      startDrumRoll(duration);
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = easeOutQuart(progress);
+
+        currentAngle = startAngle + (targetAngle - startAngle) * eased;
+        drawWheel();
+
+        // マス通過時に針を弾ませる
+        const currentIndex = getIndexAtPointer(currentAngle);
+        if (currentIndex !== prevIndex) {
+          prevIndex = currentIndex;
+          bouncePointer();
+        }
+
+        if (progress < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          // 停止完了
+          stopDrumRoll();
+          currentAngle = targetAngle % twoPi;
+          drawWheel();
+
+          isSpinning = false;
+          spinBtn.disabled = false;
+          reloadBtn.disabled = false;
+          spinBtnText.textContent = 'スタート！';
+          fitSpinButtonText();
+
+          // クラッシュシンバル決定音（「ジャン！」）＋結果モーダル＋紙吹雪
+          playCrashFinish();
+          showResult(winningIndex);
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // ==========================================
+    // 6. 当選モーダル＆紙吹雪（Confetti）
+    // ==========================================
+    function showResult(index) {
+      const winner = items[index];
+      resultText.textContent = winner.label;
+
+      resultModal.classList.remove('hidden');
+      resultModal.classList.add('flex');
+
+      launchConfetti();
+    }
+
+    function closeResultModal() {
+      resultModal.classList.add('hidden');
+      resultModal.classList.remove('flex');
+    }
+
+    /** 紙吹雪の生成とアニメーション */
+    function launchConfetti() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      confettiParticles = [];
+
+      for (let i = 0; i < 110; i++) {
+        confettiParticles.push({
+          x: w * (0.2 + Math.random() * 0.6),
+          y: h * 0.35 + (Math.random() - 0.5) * 80,
+          vx: (Math.random() - 0.5) * 16,
+          vy: -Math.random() * 14 - 4,
+          size: 7 + Math.random() * 8,
+          color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+          rotation: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.25,
+          opacity: 1
+        });
+      }
+
+      if (confettiAnimId) {
+        cancelAnimationFrame(confettiAnimId);
+      }
+
+      function updateConfetti() {
+        confettiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        let activeCount = 0;
+
+        for (let i = 0; i < confettiParticles.length; i++) {
+          const p = confettiParticles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.38; // 重力
+          p.vx *= 0.99;
+          p.rotation += p.vRot;
+
+          if (p.y > window.innerHeight * 0.85) {
+            p.opacity -= 0.03;
+          }
+
+          if (p.opacity > 0 && p.y < window.innerHeight + 40) {
+            activeCount++;
+            confettiCtx.save();
+            confettiCtx.globalAlpha = Math.max(0, p.opacity);
+            confettiCtx.translate(p.x, p.y);
+            confettiCtx.rotate(p.rotation);
+            confettiCtx.fillStyle = p.color;
+            confettiCtx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+            confettiCtx.restore();
+          }
+        }
+
+        if (activeCount > 0) {
+          confettiAnimId = requestAnimationFrame(updateConfetti);
+        } else {
+          confettiCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+          confettiAnimId = null;
+        }
+      }
+
+      confettiAnimId = requestAnimationFrame(updateConfetti);
+    }
+
+    // ==========================================
+    // 7. イベントリスナー＆初期化
+    // ==========================================
+    spinBtn.addEventListener('click', startSpin);
+    reloadBtn.addEventListener('click', loadFromSpreadsheet);
+
+    closeModalBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeResultModal();
+    });
+
+    // モーダル背景のタップでも閉じる
+    resultModal.addEventListener('click', () => {
+      closeResultModal();
+    });
+
+    window.addEventListener('resize', resizeCanvases);
+    window.addEventListener('orientationchange', () => {
+      setTimeout(resizeCanvases, 150);
+    });
+
+    window.onload = function () {
+      resizeCanvases();
+      animateSnow();
+      loadFromSpreadsheet();
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(fitSpinButtonText);
+      }
+    };
+  </script>
+</body>
+</html>
