@@ -1,18 +1,8 @@
-const CACHE_NAME = 'candy-roulette-v2';
+const CACHE_NAME = 'candy-roulette-v4';
 
 const APP_ASSETS = [
   './',
-  './index.html',
-  './decorated.html',
-  './manifest.json',
-  './manifest-decorated.json',
-  './icon-180.png',
-  './icon-192.png',
-  './icon-512.png',
-  './icon-192-maskable.png',
-  './icon-512-maskable.png',
-  './drumroll.mp3',
-  './finish.mp3'
+  './index.html'
 ];
 
 self.addEventListener('install', (event) => {
@@ -35,6 +25,14 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
+
+  // iOSのHTML5音声(Rangeリクエスト)およびホーム画面アイコン・マニフェスト取得を妨害しないよう素通りさせる
+  if (
+    event.request.headers.has('range') ||
+    /\.(mp3|wav|ogg|m4a|png|jpg|jpeg|webp|ico|json|webmanifest)$/i.test(reqUrl.pathname)
+  ) {
+    return;
+  }
 
   event.respondWith(
     fetch(event.request)

@@ -5,10 +5,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>お菓子ルーレット</title>
+  <link rel="apple-touch-icon" href="./icon-180.png?v=4" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=4" />
+  <link rel="apple-touch-icon-precomposed" sizes="180x180" href="./icon-180.png?v=4" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=4" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png?v=4" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -847,8 +849,13 @@
     let drumRollTimer = null;
     let activeRollBus = null;
     let activeBuzzSource = null;
+    let rollAudioBuffer = null;
+    let finishAudioBuffer = null;
+    let activeRollBufferSource = null;
+    let activeRollBufferGain = null;
+    let mp3BuffersPromise = null;
 
-    // 実際のMP3用Audioオブジェクト（URL設定時のみ使用）
+    // 実際のMP3用Audioオブジェクト（file://等のフォールバック用）
     const rollMp3Audio = DRUM_ROLL_MP3_URL ? new Audio(DRUM_ROLL_MP3_URL) : null;
     const finishMp3Audio = FINISH_CRASH_MP3_URL ? new Audio(FINISH_CRASH_MP3_URL) : null;
     let rollMp3Available = Boolean(rollMp3Audio);
@@ -867,48 +874,79 @@
       });
     }
 
-    /** iPad/Android対応：ユーザー操作時にオーディオとMP3再生権限をアンロック */
+    /** MP3ファイルをfetchしてメモリ上のAudioBufferへ事前デコード（iOSでの再生途切れ防止） */
+    async function fetchAndDecodeMp3(url) {
+      if (!audioCtx || !url || window.location.protocol === 'file:') return null;
+      try {
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (!res.ok) return null;
+        const arrBuf = await res.arrayBuffer();
+        return await audioCtx.decodeAudioData(arrBuf);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function loadMp3Buffers() {
+      if (!audioCtx) return Promise.resolve();
+      if (!mp3BuffersPromise) {
+        mp3BuffersPromise = Promise.all([
+          fetchAndDecodeMp3(DRUM_ROLL_MP3_URL).then((buf) => {
+            if (buf) rollAudioBuffer = buf;
+          }),
+          fetchAndDecodeMp3(FINISH_CRASH_MP3_URL).then((buf) => {
+            if (buf) finishAudioBuffer = buf;
+          })
+        ]).catch(() => {});
+      }
+      return mp3BuffersPromise;
+    }
+
+    /** iPad/iPhone/Android対応：ユーザー操作時にWeb AudioとMP3を確実にアンロック＆デコード */
     function initAudio() {
-      // MP3設定時は、タップ直後に終了音も事前解放してiPadでの無音化を防ぐ
-      if (finishMp3Audio && finishMp3Available && finishMp3Audio.paused) {
-        finishMp3Audio.volume = 0;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+
+          // 音割れを防ぎつつ生ドラムのアタックと音圧を出すコンプレッサー
+          masterCompressor = audioCtx.createDynamicsCompressor();
+          masterCompressor.threshold.setValueAtTime(-15, audioCtx.currentTime);
+          masterCompressor.knee.setValueAtTime(16, audioCtx.currentTime);
+          masterCompressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+          masterCompressor.attack.setValueAtTime(0.001, audioCtx.currentTime);
+          masterCompressor.release.setValueAtTime(0.12, audioCtx.currentTime);
+          masterCompressor.connect(audioCtx.destination);
+
+          // スネア響き線＆シンバル用のホワイトノイズバッファ（3秒分）を事前生成
+          const bufferSize = Math.floor(audioCtx.sampleRate * 3.0);
+          noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const output = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            output[i] = Math.random() * 2 - 1;
+          }
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        loadMp3Buffers();
+      }
+
+      // フォールバック用HTML5 Audioの事前アンロック（iOSはvolume=0が無視されるためmutedを使用）
+      if (!finishAudioBuffer && finishMp3Audio && finishMp3Available && finishMp3Audio.paused) {
+        finishMp3Audio.muted = true;
         const p = finishMp3Audio.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
             finishMp3Audio.pause();
             finishMp3Audio.currentTime = 0;
-            finishMp3Audio.volume = 1;
+            finishMp3Audio.muted = false;
           }).catch(() => {
-            finishMp3Audio.volume = 1;
+            finishMp3Audio.muted = false;
           });
+        } else {
+          finishMp3Audio.muted = false;
         }
-      }
-
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-
-      if (!audioCtx) {
-        audioCtx = new AudioContextClass();
-
-        // 音割れを防ぎつつ生ドラムのアタックと音圧を出すコンプレッサー
-        masterCompressor = audioCtx.createDynamicsCompressor();
-        masterCompressor.threshold.setValueAtTime(-15, audioCtx.currentTime);
-        masterCompressor.knee.setValueAtTime(16, audioCtx.currentTime);
-        masterCompressor.ratio.setValueAtTime(6, audioCtx.currentTime);
-        masterCompressor.attack.setValueAtTime(0.001, audioCtx.currentTime);
-        masterCompressor.release.setValueAtTime(0.12, audioCtx.currentTime);
-        masterCompressor.connect(audioCtx.destination);
-
-        // スネア響き線＆シンバル用のホワイトノイズバッファ（3秒分）を事前生成
-        const bufferSize = Math.floor(audioCtx.sampleRate * 3.0);
-        noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-        const output = noiseBuffer.getChannelData(0);
-        for (let i = 0; i < bufferSize; i++) {
-          output[i] = Math.random() * 2 - 1;
-        }
-      }
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
       }
     }
 
@@ -961,12 +999,34 @@
       shellOsc.stop(time + 0.048);
     }
 
-    /** 回転中の生スネアドラムロール開始（MP3設定時はMP3を優先再生） */
+    /** 回転中の生スネアドラムロール開始（デコード済みAudioBuffer優先で途切れ防止） */
     function startDrumRoll(durationMs) {
       stopDrumRoll();
 
+      if (rollAudioBuffer && audioCtx && masterCompressor) {
+        try {
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const src = audioCtx.createBufferSource();
+          src.buffer = rollAudioBuffer;
+          src.loop = true;
+
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(1.0, now);
+
+          src.connect(gain);
+          gain.connect(masterCompressor);
+          src.start(now);
+
+          activeRollBufferSource = src;
+          activeRollBufferGain = gain;
+          return;
+        } catch (_) { }
+      }
+
       if (rollMp3Audio && rollMp3Available) {
         try {
+          rollMp3Audio.muted = false;
           rollMp3Audio.currentTime = 0;
           rollMp3Audio.volume = 1;
           const p = rollMp3Audio.play();
@@ -1054,6 +1114,21 @@
 
     /** ドラムロールをピタッと停止 */
     function stopDrumRoll() {
+      if (activeRollBufferSource) {
+        try {
+          const now = audioCtx ? audioCtx.currentTime : 0;
+          if (activeRollBufferGain && audioCtx) {
+            activeRollBufferGain.gain.cancelScheduledValues(now);
+            activeRollBufferGain.gain.setValueAtTime(activeRollBufferGain.gain.value, now);
+            activeRollBufferGain.gain.linearRampToValueAtTime(0.0001, now + 0.02);
+            activeRollBufferSource.stop(now + 0.025);
+          } else {
+            activeRollBufferSource.stop();
+          }
+        } catch (_) { }
+        activeRollBufferSource = null;
+        activeRollBufferGain = null;
+      }
       if (rollMp3Audio) {
         try {
           rollMp3Audio.pause();
@@ -1081,10 +1156,28 @@
       }
     }
 
-    /** 決定時の生ドラム・クラッシュシンバル音（MP3設定時はMP3を優先再生） */
+    /** 決定時の生ドラム・クラッシュシンバル音（AudioBuffer優先で最後まで途切れず再生） */
     function playCrashFinish() {
+      if (finishAudioBuffer && audioCtx && masterCompressor) {
+        try {
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const src = audioCtx.createBufferSource();
+          src.buffer = finishAudioBuffer;
+
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(1.0, now);
+
+          src.connect(gain);
+          gain.connect(masterCompressor);
+          src.start(now);
+          return;
+        } catch (_) { }
+      }
+
       if (finishMp3Audio && finishMp3Available) {
         try {
+          finishMp3Audio.muted = false;
           finishMp3Audio.currentTime = 0;
           finishMp3Audio.volume = 1;
           const p = finishMp3Audio.play();
