@@ -1,4 +1,4 @@
-const CACHE_NAME = 'candy-roulette-v4';
+const CACHE_NAME = 'candy-roulette-v5';
 
 const APP_ASSETS = [
   './',
