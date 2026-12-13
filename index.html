@@ -131,8 +131,8 @@
     /* スマホ等の低身長横画面向け：上下余白を抑えて盤面を大きく保つ */
     @media (orientation: landscape) and (max-height: 540px) {
       .app-layout {
-        padding: 0.35rem 0.75rem;
-        gap: 1rem;
+        padding: 0.15rem 0.5rem;
+        gap: 0.75rem;
       }
 
       .wheel-area {
@@ -140,7 +140,7 @@
       }
 
       .control-area .spin-btn {
-        padding-block: 1rem;
+        padding-block: 0.85rem;
       }
 
       .edit-btn {
@@ -1307,13 +1307,14 @@
         pointerSvg.setAttribute('height', String(pointerHeight));
       }
 
-      const pointerProtrusion = Math.ceil(pointerHeight * 0.56);
+      const isShortLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 540;
+      const pointerProtrusion = Math.ceil(pointerHeight * (isShortLandscape ? 0.42 : 0.56));
       wheelSize = Math.max(200, Math.floor(Math.min(availW - 4, availH - pointerProtrusion)));
 
       const dpr = window.devicePixelRatio || 1;
       wheelWrapper.style.width = `${wheelSize}px`;
       wheelWrapper.style.height = `${wheelSize}px`;
-      wheelWrapper.style.marginTop = `${Math.round(pointerProtrusion * 0.55)}px`;
+      wheelWrapper.style.marginTop = `${Math.round(pointerProtrusion * (isShortLandscape ? 0.5 : 0.55))}px`;
 
       wheelCanvas.style.width = `${wheelSize}px`;
       wheelCanvas.style.height = `${wheelSize}px`;
@@ -1402,23 +1403,20 @@
       const cx = wheelSize / 2;
       const cy = wheelSize / 2;
 
-      // 極細マス（外周コールアウトが必要なマス）があるか事前判定
-      const prelimRadius = wheelSize / 2 - 8;
-      const minInlineFont = wheelSize < 420 ? 11 : 16;
-      const needsCalloutSpace = layouts.some(
-        (s) => prelimRadius * 0.74 * s.sliceAngle * 0.82 < minInlineFont
-      );
+      // 本当に極細のマス（1%未満 ≒ 0.06rad未満）のみ外周コールアウトへ逃がし、2%マス等で盤面が縮むのを防ぐ
+      const needsCalloutSpace = layouts.some((s) => s.sliceAngle < 0.06);
 
       const calloutReserve = needsCalloutSpace
         ? Math.max(24, Math.floor(wheelSize * 0.075))
-        : 8;
+        : 6;
       const outerRadius = Math.max(70, wheelSize / 2 - calloutReserve);
-      const centerRadius = Math.max(22, outerRadius * 0.16);
+      const centerRadius = Math.max(20, outerRadius * 0.155);
 
       // 外枠リムの位置に合わせて上部の針（ポインター）を配置
       if (pointerEl) {
+        const isShortLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 540;
         const rimTopY = cy - (outerRadius + 6);
-        pointerEl.style.top = `${Math.round(rimTopY - pointerHeight * 0.58)}px`;
+        pointerEl.style.top = `${Math.round(rimTopY - pointerHeight * (isShortLandscape ? 0.46 : 0.58))}px`;
       }
 
       ctx.clearRect(0, 0, wheelSize, wheelSize);
@@ -1484,23 +1482,23 @@
 
       for (let i = 0; i < layouts.length; i++) {
         const s = layouts[i];
-        const maxTextHeight = outerRadius * 0.74 * s.sliceAngle * 0.82;
+        const maxTextHeight = outerRadius * 0.78 * s.sliceAngle * 0.82;
 
-        if (maxTextHeight < minInlineFont) {
+        if (s.sliceAngle < 0.06 || maxTextHeight < 8) {
           calloutSlices.push(s);
           continue;
         }
 
         const midAngle = currentAngle + s.midOffset;
         const label = s.item.label;
-        let fontSize = Math.min(targetMaxFont, Math.floor(maxTextHeight));
+        let fontSize = Math.max(9, Math.min(targetMaxFont, Math.floor(maxTextHeight)));
 
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(midAngle);
 
         ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif`;
-        const minWidthFont = wheelSize < 420 ? 10 : 14;
+        const minWidthFont = wheelSize < 420 ? 9 : 14;
         while (ctx.measureText(label).width > maxTextWidth && fontSize > minWidthFont) {
           fontSize -= 1;
           ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif`;
@@ -1512,7 +1510,7 @@
         // 高コントラストな縁取り＋白文字
         ctx.lineJoin = 'round';
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-        ctx.lineWidth = Math.max(3, fontSize * 0.14);
+        ctx.lineWidth = Math.max(2, fontSize * 0.14);
         ctx.strokeText(label, outerRadius * 0.89, 0);
 
         ctx.fillStyle = '#ffffff';
@@ -1942,6 +1940,7 @@
     window.addEventListener('resize', resizeCanvases);
     window.addEventListener('orientationchange', () => {
       setTimeout(resizeCanvases, 150);
+      setTimeout(resizeCanvases, 450);
     });
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', resizeCanvases);
