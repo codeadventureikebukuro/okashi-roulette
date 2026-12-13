@@ -1,13 +1,28 @@
 <!DOCTYPE html>
 <html lang="ja">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>お菓子ルーレット</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="お菓子ルーレット" />
+  <meta name="theme-color" content="#7dd3fc" />
+  <script>
+    if (window.location.protocol !== 'file:') {
+      const m = document.createElement('link');
+      m.rel = 'manifest';
+      m.href = './manifest.json';
+      document.head.appendChild(m);
+    }
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap"
+    rel="stylesheet" />
   <style>
     * {
       box-sizing: border-box;
@@ -16,7 +31,8 @@
       -webkit-user-select: none;
     }
 
-    html, body {
+    html,
+    body {
       margin: 0;
       padding: 0;
       width: 100%;
@@ -39,7 +55,7 @@
     }
 
     .wheel-area {
-      flex: 0 0 58%;
+      flex: 0 0 64%;
       height: 100%;
       display: flex;
       align-items: center;
@@ -57,6 +73,40 @@
       align-items: center;
       justify-content: center;
       min-width: 0;
+    }
+
+    /* スクリーンリーダー専用の視覚的非表示ユーティリティ */
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    /* キーボード操作時の明瞭なフォーカスリング */
+    :where(button):focus-visible {
+      outline: 3px solid #0c4a6e;
+      outline-offset: 4px;
+    }
+
+    /* 編集ボタン（アイコン＋「編集」ラベル、十分大きなタップ領域） */
+    .edit-btn {
+      min-height: 3rem;
+      padding: 0.625rem 1.25rem;
+      font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+      font-weight: 800;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .edit-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
     }
 
     /* 縦画面（ポートレート）の場合は上下配置へ切り替え */
@@ -109,72 +159,196 @@
 
     /* 上部の針（ポインター）が弾むアニメーション */
     @keyframes pointerBounce {
-      0% { transform: translateX(-50%) rotate(0deg); }
-      35% { transform: translateX(-50%) rotate(-14deg); }
-      100% { transform: translateX(-50%) rotate(0deg); }
+      0% {
+        transform: translateX(-50%) rotate(0deg);
+      }
+
+      35% {
+        transform: translateX(-50%) rotate(-14deg);
+      }
+
+      100% {
+        transform: translateX(-50%) rotate(0deg);
+      }
     }
 
     .pointer-bounce {
       animation: pointerBounce 0.14s ease-out;
     }
 
-    /* 当選モーダルのポップイン */
+    /* 当選モーダル（ネイティブ<dialog>） */
+    dialog#resultModal {
+      margin: auto;
+      border: none;
+      padding: 0;
+      background: transparent;
+      overflow: visible;
+      overscroll-behavior: contain;
+      max-width: min(32rem, calc(100vw - 2rem));
+      width: 100%;
+    }
+
+    dialog#resultModal::backdrop {
+      background: rgba(12, 74, 110, 0.34);
+      backdrop-filter: blur(4px);
+    }
+
+    #resultText {
+      font-size: clamp(4rem, 2.5rem + 7vw, 7.5rem);
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #closeModalBtn {
+      font-size: clamp(1.375rem, 1.15rem + 0.8vw, 1.75rem);
+      min-height: 3.75rem;
+    }
+
+    /* 当選モーダルのポップイン（動き軽減オフ時のみアニメーション） */
     @keyframes popIn {
-      0% { opacity: 0; transform: scale(0.82); }
-      70% { opacity: 1; transform: scale(1.04); }
-      100% { opacity: 1; transform: scale(1); }
+      0% {
+        opacity: 0;
+        transform: scale(0.84);
+      }
+
+      70% {
+        opacity: 1;
+        transform: scale(1.03);
+      }
+
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
     }
 
-    .animate-pop-in {
-      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    @media (prefers-reduced-motion: no-preference) {
+      dialog#resultModal[open] .modal-card,
+      dialog#editModal[open] .edit-card {
+        animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
     }
 
-    /* 更新アイコンの回転 */
-    @keyframes iconSpin {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
+    /* 編集モーダル（ネイティブ<dialog>） */
+    dialog#editModal {
+      margin: auto;
+      border: none;
+      padding: 0;
+      background: transparent;
+      overflow: visible;
+      overscroll-behavior: contain;
+      max-width: min(38rem, calc(100vw - 1.5rem));
+      width: 100%;
     }
 
-    .is-loading svg {
-      animation: iconSpin 0.8s linear infinite;
+    dialog#editModal::backdrop {
+      background: rgba(12, 74, 110, 0.42);
+      backdrop-filter: blur(4px);
+    }
+
+    .edit-card {
+      display: flex;
+      flex-direction: column;
+      max-height: min(88dvh, 46rem);
+      overflow: hidden;
+    }
+
+    .edit-rows {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .edit-input {
+      min-height: 2.75rem;
+      font-size: 1.125rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .edit-input[aria-invalid="true"] {
+      border-color: #dc2626;
+      background-color: #fef2f2;
+    }
+
+    .edit-action-btn {
+      min-height: 2.75rem;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pointer-bounce {
+        animation: none !important;
+      }
+
+      .spin-btn,
+      .edit-btn {
+        transition: none !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .spin-btn,
+      .edit-btn,
+      #closeModalBtn,
+      dialog#resultModal .modal-card,
+      dialog#editModal .edit-card,
+      .edit-input,
+      .edit-action-btn {
+        border: 2px solid CanvasText;
+      }
+
+      :where(button, input):focus-visible {
+        outline: 3px solid Highlight;
+      }
     }
   </style>
 </head>
+
 <body>
   <!-- 背景に舞う雪用Canvas -->
-  <canvas id="snowCanvas" class="fixed inset-0 z-0 pointer-events-none"></canvas>
+  <canvas id="snowCanvas" class="fixed inset-0 z-0 pointer-events-none" aria-hidden="true"></canvas>
 
-  <!-- 右上の控えめなスプレッドシート再読み込みボタン -->
-  <button id="reloadBtn" type="button" title="スプレッドシートを再読み込み" aria-label="スプレッドシートを再読み込み"
-    class="fixed top-3 right-3 z-20 w-10 h-10 rounded-full bg-white/80 hover:bg-white text-sky-700 shadow-md border border-white flex items-center justify-center transition-all active:scale-90">
-    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+  <!-- スクリーンリーダー向けのページ見出し・更新通知 -->
+  <h1 class="visually-hidden">お菓子ルーレット</h1>
+  <div id="statusAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- 右上の設定編集ボタン（端末内保存） -->
+  <button id="editBtn" type="button" title="点数と確率を編集"
+    aria-label="編集（点数と確率を変更）"
+    class="edit-btn fixed top-4 right-4 z-20 rounded-full bg-white/95 hover:bg-white text-sky-900 shadow-lg border-2 border-sky-200 inline-flex items-center justify-center gap-2 transition-all active:scale-95">
+    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"
+      stroke-width="2.4">
+      <path stroke-linecap="round" stroke-linejoin="round"
+        d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zM19.5 7.125L16.875 4.5" />
     </svg>
+    <span id="editBtnText">編集</span>
   </button>
 
   <!-- メインレイアウト -->
   <main class="app-layout relative z-10">
     <!-- 左側（縦画面時は上側）：ルーレット盤面 -->
-    <section id="wheelArea" class="wheel-area">
+    <section id="wheelArea" class="wheel-area" aria-label="ルーレット盤面">
       <div id="wheelWrapper" class="relative flex items-center justify-center">
         <!-- 上部の針（ポインター） -->
         <div id="pointer"
           class="absolute -top-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none origin-top drop-shadow-md">
-          <svg width="42" height="48" viewBox="0 0 42 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M21 46L4 12C2.5 8.5 5 4 9 4H33C37 4 39.5 8.5 38 12L21 46Z" fill="#e11d48" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" />
+          <svg aria-hidden="true" width="78" height="90" viewBox="0 0 42 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21 46L4 12C2.5 8.5 5 4 9 4H33C37 4 39.5 8.5 38 12L21 46Z" fill="#e11d48" stroke="#ffffff"
+              stroke-width="4" stroke-linejoin="round" />
             <circle cx="21" cy="14" r="4.5" fill="#ffffff" />
           </svg>
         </div>
 
         <!-- ルーレット盤面Canvas -->
-        <canvas id="wheelCanvas" class="block rounded-full drop-shadow-xl"></canvas>
+        <canvas id="wheelCanvas" class="block rounded-full drop-shadow-xl" aria-label="お菓子ルーレットの盤面"></canvas>
       </div>
     </section>
 
     <!-- 右側（縦画面時は下側）：スタートボタン -->
     <section class="control-area">
       <button id="spinBtn" type="button"
-        class="spin-btn w-full max-w-md py-5 sm:py-7 px-5 sm:px-7 rounded-[2rem] text-white font-black tracking-normal whitespace-nowrap flex items-center justify-center gap-2 overflow-hidden">
+        class="spin-btn w-full max-w-lg min-h-[5rem] py-6 sm:py-8 px-6 sm:px-8 rounded-[2rem] text-white font-black tracking-normal whitespace-nowrap flex items-center justify-center gap-3 overflow-hidden">
         <span aria-hidden="true" class="text-[0.85em] opacity-95 shrink-0">❄</span>
         <span id="spinBtnText" class="whitespace-nowrap">スタート！</span>
       </button>
@@ -182,56 +356,151 @@
   </main>
 
   <!-- 紙吹雪用Canvas -->
-  <canvas id="confettiCanvas" class="fixed inset-0 z-30 pointer-events-none"></canvas>
+  <canvas id="confettiCanvas" class="fixed inset-0 z-30 pointer-events-none" aria-hidden="true"></canvas>
 
-  <!-- 当選結果モーダル（背景タップでも閉じられる） -->
-  <div id="resultModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-sky-950/35 backdrop-blur-sm p-5 cursor-pointer">
-    <div class="animate-pop-in bg-white rounded-[2rem] shadow-2xl max-w-md w-full p-8 sm:p-10 text-center">
-      <p id="resultText" class="text-5xl sm:text-6xl font-black text-slate-800 break-words leading-tight mb-8">
-        1個
+  <!-- 当選結果モーダル（ネイティブ<dialog>・背景タップでも閉じられる） -->
+  <dialog id="resultModal" closedby="any" aria-labelledby="resultHeading" aria-describedby="resultText">
+    <div class="modal-card bg-white rounded-[2rem] shadow-2xl w-full p-8 sm:p-10 text-center">
+      <h2 id="resultHeading" class="text-sky-800 font-extrabold mb-3"
+        style="font-size: clamp(1.25rem, 1rem + 0.8vw, 1.625rem);">
+        けっか
+      </h2>
+      <p id="resultText" class="font-black text-slate-900 break-words mb-8">
+        10
       </p>
       <button id="closeModalBtn" type="button"
-        class="w-full py-4 px-6 rounded-2xl bg-sky-700 hover:bg-sky-600 active:scale-95 text-white font-extrabold text-lg sm:text-xl transition-all shadow-md">
+        class="w-full py-4 px-8 rounded-2xl bg-sky-700 hover:bg-sky-600 active:scale-95 text-white font-extrabold transition-all shadow-md">
         とじる
       </button>
     </div>
-  </div>
+  </dialog>
+
+  <!-- 項目・確率編集モーダル（数字のみ入力可・合計100%で端末保存） -->
+  <dialog id="editModal" closedby="any" aria-labelledby="editHeading">
+    <div class="edit-card bg-white rounded-[1.75rem] shadow-2xl w-full p-5 sm:p-7 text-slate-900">
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-200">
+        <div>
+          <h2 id="editHeading" class="text-xl sm:text-2xl font-black text-sky-900">
+            ルーレットのへんしゅう
+          </h2>
+          <p class="text-sm font-bold text-slate-600 mt-1">
+            数字のみ入力でき、合計 100% でこの端末に保存されます。
+          </p>
+        </div>
+      </div>
+
+      <!-- 合計100%ステータス＆自動調整バー -->
+      <div id="editTotalBar" aria-live="polite"
+        class="mt-3 rounded-2xl border-2 px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-emerald-50 border-emerald-300 text-emerald-900">
+        <span id="editTotalMessage" class="font-extrabold text-base sm:text-lg" style="font-variant-numeric: tabular-nums;">
+          合計：100%（OK）
+        </span>
+        <button id="autoBalanceBtn" type="button"
+          class="edit-action-btn px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-950 font-extrabold text-sm sm:text-base transition-colors">
+          100%に自動調整
+        </button>
+      </div>
+
+      <!-- 列見出し -->
+      <div class="grid grid-cols-[2.25rem_1fr_1fr_3rem] gap-2 sm:gap-3 px-1 pt-3 pb-1 text-sm font-extrabold text-slate-700">
+        <span class="text-center">色</span>
+        <span>点数（数字）</span>
+        <span>確率（%）</span>
+        <span class="text-center">削除</span>
+      </div>
+
+      <!-- 編集行リスト -->
+      <div id="editRowsContainer" class="edit-rows flex-1 pr-1 space-y-2 py-1"></div>
+
+      <div class="pt-2">
+        <button id="addRowBtn" type="button"
+          class="edit-action-btn w-full py-2.5 px-4 rounded-xl border-2 border-dashed border-sky-300 hover:border-sky-500 hover:bg-sky-50 text-sky-900 font-extrabold text-base transition-colors">
+          ＋ 行を追加
+        </button>
+      </div>
+
+      <!-- フッター操作ボタン -->
+      <div class="pt-4 mt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="resetDefaultBtn" type="button"
+          class="edit-action-btn px-4 py-2.5 rounded-xl border-2 border-slate-300 hover:bg-slate-100 text-slate-800 font-extrabold text-sm sm:text-base transition-colors">
+          初期データに戻す
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="cancelEditBtn" type="button"
+            class="edit-action-btn px-5 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 font-extrabold text-base transition-colors">
+            キャンセル
+          </button>
+          <button id="saveEditBtn" type="button"
+            class="edit-action-btn px-6 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-600 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed text-white font-extrabold text-base shadow-sm transition-colors">
+            保存する
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <script>
     /**
-     * お菓子ルーレット（明るい冬仕様・Googleスプレッドシート連携・生スネアドラムロール＆クラッシュシンバル音付き）
+     * お菓子ルーレット（明るい冬仕様・端末内編集＆保存対応・生スネアドラムロール＆クラッシュシンバル音付き）
      */
 
     // ==========================================
     // 1. 設定・状態・DOM要素
     // ==========================================
-    const SPREADSHEET_ID = '11YN5NB2h0TFJN_hFGfXAohrOUfNvIe9sO9_OoUwY1II';
-    const SHEET_GID = '0';
+    const STORAGE_KEY = 'candy_roulette_items_v1';
 
     // GitHub Pagesで同じフォルダに配置するMP3ファイル名
     // ※MP3が見つからない環境では、自動でブラウザ内蔵のドラム音に切り替わります
     const DRUM_ROLL_MP3_URL = './drumroll.mp3';
     const FINISH_CRASH_MP3_URL = './finish.mp3';
 
-    // 明るい冬モチーフのカラーパレット
-    const PALETTE = [
-      '#0284c7', // アイスブルー
-      '#f43f5e', // ウィンターベリー
-      '#38bdf8', // スカイブルー
-      '#f59e0b', // シャンパンゴールド
-      '#8b5cf6', // オーロラパープル
-      '#10b981', // モミの木グリーン
-      '#ec4899', // クランベリーピンク
-      '#06b6d4'  // クリスタルシアン
+    // 50点専用カラー（赤色）および通常項目用の赤系除外パレット
+    const RED_SPECIAL_COLOR = '#dc2626';
+    const NON_RED_PALETTE = [
+      '#0ea5e9', // 10: 明るいスカイブルー
+      '#f97316', // 15: 鮮やかなオレンジ（暖色）
+      '#16a34a', // 20: 明るいグリーン
+      '#9333ea', // 30: 鮮やかなパープル
+      '#eab308', // 25: 明るいイエローゴールド（暖色）
+      '#ec4899', // 6色目: コーラルピンク（暖色）
+      '#0284c7', // 7色目: オーシャンブルー
+      '#84cc16'  // 8色目: ライムグリーン
     ];
 
-    // スプレッドシート読み込み失敗時のフォールバック項目
+    // 明るい冬モチーフのカラーパレット（紙吹雪用）
+    const PALETTE = [
+      RED_SPECIAL_COLOR,
+      ...NON_RED_PALETTE
+    ];
+
+    /** ラベル表記を正規化（50点判定や同点判定用） */
+    function normalizeItemLabel(label) {
+      return String(label || '')
+        .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .trim();
+    }
+
+    /** 50点かどうかを判定 */
+    function isFiftyPointLabel(label) {
+      return /^50(?:点|個|円|pt)?$/i.test(normalizeItemLabel(label));
+    }
+
+    // 初期データ兼スプレッドシート読み込み失敗時のフォールバック項目
     const DEFAULT_ITEMS = [
-      { label: '1個', weight: 40 },
-      { label: '2個', weight: 30 },
-      { label: '3個', weight: 15 },
-      { label: '5個', weight: 10 },
-      { label: 'もう1回！', weight: 5 }
+      { label: '10', weight: 10 },
+      { label: '15', weight: 6 },
+      { label: '20', weight: 4 },
+      { label: '30', weight: 2 },
+      { label: '10', weight: 9 },
+      { label: '50', weight: 2 },
+      { label: '15', weight: 5 },
+      { label: '20', weight: 10 },
+      { label: '10', weight: 5 },
+      { label: '30', weight: 5 },
+      { label: '25', weight: 10 },
+      { label: '10', weight: 10 },
+      { label: '15', weight: 14 },
+      { label: '30', weight: 8 }
     ];
 
     let items = [...DEFAULT_ITEMS];
@@ -240,12 +509,16 @@
     let wheelSize = 320;
 
     let snowFlakes = [];
+    let snowAnimId = null;
     let confettiParticles = [];
     let confettiAnimId = null;
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     // DOM要素の取得
     const snowCanvas = document.getElementById('snowCanvas');
     const snowCtx = snowCanvas.getContext('2d');
+    const statusAnnouncer = document.getElementById('statusAnnouncer');
     const wheelArea = document.getElementById('wheelArea');
     const wheelWrapper = document.getElementById('wheelWrapper');
     const wheelCanvas = document.getElementById('wheelCanvas');
@@ -253,135 +526,293 @@
     const pointerEl = document.getElementById('pointer');
     const spinBtn = document.getElementById('spinBtn');
     const spinBtnText = document.getElementById('spinBtnText');
-    const reloadBtn = document.getElementById('reloadBtn');
+    const editBtn = document.getElementById('editBtn');
     const confettiCanvas = document.getElementById('confettiCanvas');
     const confettiCtx = confettiCanvas.getContext('2d');
     const resultModal = document.getElementById('resultModal');
     const resultText = document.getElementById('resultText');
     const closeModalBtn = document.getElementById('closeModalBtn');
+    const editModal = document.getElementById('editModal');
+    const editTotalBar = document.getElementById('editTotalBar');
+    const editTotalMessage = document.getElementById('editTotalMessage');
+    const autoBalanceBtn = document.getElementById('autoBalanceBtn');
+    const editRowsContainer = document.getElementById('editRowsContainer');
+    const addRowBtn = document.getElementById('addRowBtn');
+    const resetDefaultBtn = document.getElementById('resetDefaultBtn');
+    const cancelEditBtn = document.getElementById('cancelEditBtn');
+    const saveEditBtn = document.getElementById('saveEditBtn');
 
     // ==========================================
-    // 2. Googleスプレッドシート連携（CSV取得＆パース）
+    // 2. 数値バリデーション・端末内保存＆編集モーダル
     // ==========================================
 
-    /** ダブルクォート対応のシンプルなCSV行パーサ */
-    function parseCSV(csvText) {
-      const rows = [];
-      let currentRow = [];
-      let currentVal = '';
-      let inQuotes = false;
+    /** 正の数値（半角・全角数字、小数点のみ）を厳密にパース */
+    function parseStrictPositiveNumber(raw) {
+      if (raw === undefined || raw === null) return NaN;
+      const normalized = String(raw)
+        .replace(/[０-９．]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .trim();
+      if (!/^\d+(?:\.\d+)?$/.test(normalized)) return NaN;
+      const num = Number(normalized);
+      return Number.isFinite(num) && num > 0 && num <= 100000 ? num : NaN;
+    }
 
-      for (let i = 0; i < csvText.length; i++) {
-        const ch = csvText[i];
-        const nextCh = csvText[i + 1];
+    /** 数値を表示用（小数第2位まで・不要な末尾0なし）へ整形 */
+    function formatPercent(num) {
+      return Number(num.toFixed(2)).toString();
+    }
 
-        if (inQuotes) {
-          if (ch === '"' && nextCh === '"') {
-            currentVal += '"';
-            i++;
-          } else if (ch === '"') {
-            inQuotes = false;
-          } else {
-            currentVal += ch;
-          }
+    /** 点数ラベル群に対する色マップを生成（50点は赤、同点は同色） */
+    function getColorMapForLabels(labels) {
+      const labelColorMap = new Map();
+      let colorCursor = 0;
+      for (const rawLabel of labels) {
+        const key = normalizeItemLabel(rawLabel);
+        if (isFiftyPointLabel(key)) {
+          labelColorMap.set(key, RED_SPECIAL_COLOR);
+        } else if (!labelColorMap.has(key)) {
+          labelColorMap.set(key, NON_RED_PALETTE[colorCursor % NON_RED_PALETTE.length]);
+          colorCursor++;
+        }
+      }
+      return labelColorMap;
+    }
+
+    /** 項目配列を検証（全行が正の数値かつ確率合計が100%） */
+    function validateAndNormalizeItems(rawList) {
+      if (!Array.isArray(rawList) || rawList.length === 0) return null;
+      const normalized = [];
+      let totalScaled = 0;
+
+      for (const entry of rawList) {
+        if (!entry || typeof entry !== 'object') return null;
+        const point = parseStrictPositiveNumber(entry.label);
+        const weight = parseStrictPositiveNumber(entry.weight);
+        if (Number.isNaN(point) || Number.isNaN(weight)) return null;
+        normalized.push({ label: String(point), weight });
+        totalScaled += Math.round(weight * 100);
+      }
+
+      if (totalScaled !== 10000) return null;
+      return normalized;
+    }
+
+    /** この端末のlocalStorageから保存済みデータを復元 */
+    function loadSavedItems() {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const validated = validateAndNormalizeItems(parsed);
+        if (validated) {
+          items = validated;
+        }
+      } catch (err) {
+        // ストレージ読込不可時は初期データを使用
+      }
+    }
+
+    /** 数値入力欄で指数表記・符号キーを拒否 */
+    function blockNonNumericKeys(e) {
+      if (['e', 'E', '+', '-'].includes(e.key)) {
+        e.preventDefault();
+      }
+    }
+
+    /** 編集フォームの1行DOMを生成 */
+    function createEditRowElement(labelVal = '', weightVal = '') {
+      const row = document.createElement('div');
+      row.className = 'edit-row grid grid-cols-[2.25rem_1fr_1fr_3rem] gap-2 sm:gap-3 items-center';
+
+      const colorDot = document.createElement('span');
+      colorDot.className = 'edit-color-dot w-7 h-7 rounded-full mx-auto border-2 border-white shadow ring-1 ring-slate-300 shrink-0';
+      colorDot.setAttribute('aria-hidden', 'true');
+
+      const pointInput = document.createElement('input');
+      pointInput.type = 'number';
+      pointInput.inputMode = 'decimal';
+      pointInput.min = '1';
+      pointInput.step = 'any';
+      pointInput.placeholder = '例: 10';
+      pointInput.setAttribute('aria-label', '点数');
+      pointInput.className = 'edit-input edit-point-input w-full px-3 py-2 rounded-xl border-2 border-slate-300 text-slate-900 bg-white focus:border-sky-600';
+      pointInput.value = labelVal === undefined || labelVal === null ? '' : String(labelVal);
+      pointInput.addEventListener('keydown', blockNonNumericKeys);
+      pointInput.addEventListener('input', evaluateEditForm);
+
+      const weightInput = document.createElement('input');
+      weightInput.type = 'number';
+      weightInput.inputMode = 'decimal';
+      weightInput.min = '0.1';
+      weightInput.max = '100';
+      weightInput.step = '0.5';
+      weightInput.placeholder = '例: 10';
+      weightInput.setAttribute('aria-label', '確率（%）');
+      weightInput.className = 'edit-input edit-weight-input w-full px-3 py-2 rounded-xl border-2 border-slate-300 text-slate-900 bg-white focus:border-sky-600';
+      weightInput.value = weightVal === undefined || weightVal === null ? '' : String(weightVal);
+      weightInput.addEventListener('keydown', blockNonNumericKeys);
+      weightInput.addEventListener('input', evaluateEditForm);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.setAttribute('aria-label', 'この行を削除');
+      removeBtn.className = 'edit-remove-btn edit-action-btn w-full rounded-xl border border-slate-300 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 disabled:opacity-35 disabled:cursor-not-allowed text-slate-600 font-black text-lg flex items-center justify-center transition-colors';
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        if (editRowsContainer.children.length <= 1) return;
+        row.remove();
+        evaluateEditForm();
+      });
+
+      row.append(colorDot, pointInput, weightInput, removeBtn);
+      return row;
+    }
+
+    /** 編集行リストを再描画 */
+    function renderEditRows(sourceItems) {
+      editRowsContainer.innerHTML = '';
+      for (const item of sourceItems) {
+        editRowsContainer.appendChild(createEditRowElement(item.label, item.weight));
+      }
+      evaluateEditForm();
+    }
+
+    /** 編集フォームの全行を検証し、100%ステータスと保存ボタン状態を更新 */
+    function evaluateEditForm() {
+      const rows = Array.from(editRowsContainer.querySelectorAll('.edit-row'));
+      const pointLabels = rows.map((row) => row.querySelector('.edit-point-input').value);
+      const colorMap = getColorMapForLabels(pointLabels);
+
+      let allValidNumbers = rows.length > 0;
+      let totalScaled = 0;
+      let positiveWeightCount = 0;
+      const parsedItems = [];
+
+      rows.forEach((row, idx) => {
+        const dot = row.querySelector('.edit-color-dot');
+        const pointInput = row.querySelector('.edit-point-input');
+        const weightInput = row.querySelector('.edit-weight-input');
+        const removeBtn = row.querySelector('.edit-remove-btn');
+
+        const key = normalizeItemLabel(pointInput.value);
+        dot.style.backgroundColor = key ? (colorMap.get(key) || '#94a3b8') : '#cbd5e1';
+        removeBtn.disabled = rows.length <= 1;
+
+        const point = parseStrictPositiveNumber(pointInput.value);
+        const weight = parseStrictPositiveNumber(weightInput.value);
+
+        if (Number.isNaN(point)) {
+          pointInput.setAttribute('aria-invalid', 'true');
+          allValidNumbers = false;
         } else {
-          if (ch === '"') {
-            inQuotes = true;
-          } else if (ch === ',') {
-            currentRow.push(currentVal.trim());
-            currentVal = '';
-          } else if (ch === '\r' || ch === '\n') {
-            if (ch === '\r' && nextCh === '\n') i++;
-            currentRow.push(currentVal.trim());
-            if (currentRow.some((cell) => cell !== '')) {
-              rows.push(currentRow);
-            }
-            currentRow = [];
-            currentVal = '';
-          } else {
-            currentVal += ch;
-          }
+          pointInput.removeAttribute('aria-invalid');
+        }
+
+        if (Number.isNaN(weight)) {
+          weightInput.setAttribute('aria-invalid', 'true');
+          allValidNumbers = false;
+        } else {
+          weightInput.removeAttribute('aria-invalid');
+          totalScaled += Math.round(weight * 100);
+          positiveWeightCount++;
+        }
+
+        if (!Number.isNaN(point) && !Number.isNaN(weight)) {
+          parsedItems.push({ label: String(point), weight });
+        }
+      });
+
+      const total = totalScaled / 100;
+      const isExactHundred = allValidNumbers && totalScaled === 10000;
+
+      autoBalanceBtn.disabled = positiveWeightCount === 0 || (allValidNumbers && totalScaled === 10000);
+      saveEditBtn.disabled = !isExactHundred;
+
+      if (isExactHundred) {
+        editTotalBar.className = 'mt-3 rounded-2xl border-2 px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-emerald-50 border-emerald-300 text-emerald-900';
+        editTotalMessage.textContent = '合計：100%（OK）';
+      } else {
+        editTotalBar.className = 'mt-3 rounded-2xl border-2 px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-rose-50 border-rose-300 text-rose-900';
+        if (!allValidNumbers) {
+          editTotalMessage.textContent = `合計：${formatPercent(total)}%（0より大きい数字を入力してください）`;
+        } else if (totalScaled < 10000) {
+          const diff = (10000 - totalScaled) / 100;
+          editTotalMessage.textContent = `合計：${formatPercent(total)}%（あと ${formatPercent(diff)}% 足りません）`;
+        } else {
+          const diff = (totalScaled - 10000) / 100;
+          editTotalMessage.textContent = `合計：${formatPercent(total)}%（${formatPercent(diff)}% オーバーしています）`;
         }
       }
 
-      if (currentVal !== '' || currentRow.length > 0) {
-        currentRow.push(currentVal.trim());
-        if (currentRow.some((cell) => cell !== '')) {
-          rows.push(currentRow);
+      return isExactHundred ? parsedItems : null;
+    }
+
+    /** 比率を保ったまま確率の合計を厳密に100%へ自動調整 */
+    function autoBalanceWeights() {
+      const rows = Array.from(editRowsContainer.querySelectorAll('.edit-row'));
+      const weightInputs = rows.map((r) => r.querySelector('.edit-weight-input'));
+      const weights = weightInputs.map((inp) => parseStrictPositiveNumber(inp.value));
+      const positiveSum = weights.reduce((acc, w) => acc + (Number.isNaN(w) ? 0 : w), 0);
+      if (positiveSum <= 0) return;
+
+      // 0.1%単位（合計1000）で配分し、端数を最大値行で吸収して厳密に100%にする
+      const safeWeights = weights.map((w) => (Number.isNaN(w) ? 1 : w));
+      const safeTotal = safeWeights.reduce((a, b) => a + b, 0);
+      const tenths = safeWeights.map((w) => Math.max(1, Math.round((w / safeTotal) * 1000)));
+      const sumTenths = tenths.reduce((a, b) => a + b, 0);
+      const diff = 1000 - sumTenths;
+
+      if (diff !== 0) {
+        let maxIdx = 0;
+        for (let i = 1; i < tenths.length; i++) {
+          if (tenths[i] > tenths[maxIdx]) maxIdx = i;
         }
+        tenths[maxIdx] = Math.max(1, tenths[maxIdx] + diff);
       }
-      return rows;
+
+      weightInputs.forEach((inp, idx) => {
+        inp.value = String(tenths[idx] / 10);
+      });
+      evaluateEditForm();
     }
 
-    /** 確率セルの文字列（例: "40%", "30", "12.5"）を数値に変換 */
-    function parseWeight(raw) {
-      if (raw === undefined || raw === null || raw === '') return NaN;
-      const cleaned = String(raw).replace(/[%％,\s]/g, '');
-      const num = Number(cleaned);
-      return Number.isFinite(num) && num >= 0 ? num : NaN;
-    }
-
-    /** Googleスプレッドシートから項目と確率を読み込む */
-    async function loadFromSpreadsheet() {
+    /** 編集モーダルを開く */
+    function openEditModal() {
       if (isSpinning) return;
-      reloadBtn.classList.add('is-loading');
-
-      const cacheBust = Date.now();
-      const urls = [
-        `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${SHEET_GID}&t=${cacheBust}`,
-        `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&gid=${SHEET_GID}&t=${cacheBust}`
-      ];
-
-      let loadedItems = [];
-
-      for (const url of urls) {
-        try {
-          const res = await fetch(url, { cache: 'no-store' });
-          if (!res.ok) continue;
-
-          const text = await res.text();
-          // HTML（ログイン画面等）が返ってきた場合はスキップ
-          if (!text || text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
-            continue;
-          }
-
-          const rows = parseCSV(text);
-          const parsed = [];
-
-          for (let i = 0; i < rows.length; i++) {
-            const label = (rows[i][0] || '').trim();
-            const rawWeight = rows[i][1];
-            if (!label) continue;
-
-            const weight = parseWeight(rawWeight);
-            // 1行目でB列が数値でない場合は見出し行とみなしてスキップ
-            if (i === 0 && Number.isNaN(weight)) {
-              continue;
-            }
-
-            parsed.push({
-              label,
-              weight: Number.isNaN(weight) ? 1 : weight
-            });
-          }
-
-          if (parsed.length > 0) {
-            loadedItems = parsed;
-            break;
-          }
-        } catch (err) {
-          // 次の取得URLにフォールバック
-        }
+      renderEditRows(items);
+      if (typeof editModal.showModal === 'function') {
+        if (!editModal.open) editModal.showModal();
+      } else {
+        editModal.setAttribute('open', '');
       }
+    }
 
-      if (loadedItems.length > 0) {
-        items = loadedItems;
+    /** 編集モーダルを閉じる */
+    function closeEditModal() {
+      if (typeof editModal.close === 'function') {
+        if (editModal.open) editModal.close();
+      } else {
+        editModal.removeAttribute('open');
+      }
+    }
+
+    /** 編集内容を保存して盤面と端末ストレージへ反映 */
+    function saveEditedItems() {
+      const validated = evaluateEditForm();
+      if (!validated) return;
+
+      items = validated;
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(validated));
+      } catch (err) {
+        // ストレージ書込不可でも画面上は反映する
       }
 
       drawWheel();
-      setTimeout(() => {
-        reloadBtn.classList.remove('is-loading');
-      }, 350);
+      if (statusAnnouncer) {
+        statusAnnouncer.textContent = `ルーレットの設定を保存しました（全${validated.length}件・合計100%）`;
+      }
+      closeEditModal();
     }
 
     // ==========================================
@@ -604,7 +1035,7 @@
         try {
           rollMp3Audio.pause();
           rollMp3Audio.currentTime = 0;
-        } catch (_) {}
+        } catch (_) { }
       }
       if (drumRollTimer) {
         clearTimeout(drumRollTimer);
@@ -613,7 +1044,7 @@
       if (activeBuzzSource) {
         try {
           activeBuzzSource.stop();
-        } catch (_) {}
+        } catch (_) { }
         activeBuzzSource = null;
       }
       if (audioCtx && activeRollBus) {
@@ -622,7 +1053,7 @@
           activeRollBus.gain.cancelScheduledValues(now);
           activeRollBus.gain.setValueAtTime(activeRollBus.gain.value, now);
           activeRollBus.gain.linearRampToValueAtTime(0.0001, now + 0.015);
-        } catch (_) {}
+        } catch (_) { }
         activeRollBus = null;
       }
     }
@@ -757,14 +1188,14 @@
     }
 
     // ==========================================
-    // 4. 高DPI対応Canvasリサイズ＆均等盤面描画・雪アニメーション
+    // 4. 高DPI対応Canvasリサイズ＆確率比例盤面描画・雪アニメーション
     // ==========================================
 
     /** 雪パーティクルの初期化 */
     function initSnowflakes() {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const count = Math.min(75, Math.max(35, Math.floor((w * h) / 18000)));
+      const count = Math.min(130, Math.max(60, Math.floor((w * h) / 11000)));
       snowFlakes = [];
       for (let i = 0; i < count; i++) {
         snowFlakes.push({
@@ -779,11 +1210,16 @@
       }
     }
 
-    /** 背景の雪アニメーションループ（明るい背景でもくっきり見える雪） */
+    /** 背景の雪アニメーションループ（動きを減らす設定時は停止） */
     function animateSnow() {
       const w = window.innerWidth;
       const h = window.innerHeight;
       snowCtx.clearRect(0, 0, w, h);
+
+      if (motionQuery.matches) {
+        snowAnimId = null;
+        return;
+      }
 
       snowCtx.save();
       snowCtx.shadowColor = 'rgba(2, 132, 199, 0.25)';
@@ -812,14 +1248,14 @@
       }
 
       snowCtx.restore();
-      requestAnimationFrame(animateSnow);
+      snowAnimId = requestAnimationFrame(animateSnow);
     }
 
     /** スタートボタンの文字を改行しない範囲で最大サイズに自動調整 */
     function fitSpinButtonText() {
       if (!spinBtn) return;
-      const maxSize = 64;
-      const minSize = 18;
+      const maxSize = 84;
+      const minSize = 24;
       let size = maxSize;
       spinBtn.style.fontSize = `${size}px`;
 
@@ -834,7 +1270,7 @@
     function resizeCanvases() {
       const rect = wheelArea.getBoundingClientRect();
       const maxDim = Math.min(rect.width, rect.height);
-      wheelSize = Math.max(200, Math.floor(maxDim - 24));
+      wheelSize = Math.max(220, Math.floor(maxDim - 16));
 
       const dpr = window.devicePixelRatio || 1;
       wheelWrapper.style.width = `${wheelSize}px`;
@@ -887,19 +1323,68 @@
       ctx.restore();
     }
 
-    /** 均等幅でルーレット盤面を描画 */
-    function drawWheel() {
+    /** 各マスの確率（重み）に応じた角度レイアウトを算出 */
+    function getSliceLayouts() {
       const count = items.length;
-      if (count === 0) return;
+      if (count === 0) return [];
+      const twoPi = Math.PI * 2;
+      const totalWeight = items.reduce((sum, item) => sum + Math.max(0, item.weight), 0);
+
+      // 50点は赤色、その他は同じ点数（ラベル）ごとに同じ色を割り当てる
+      const labelColorMap = getColorMapForLabels(items.map((item) => item.label));
+
+      let cursor = 0;
+      return items.map((item, index) => {
+        const key = normalizeItemLabel(item.label);
+        const color = labelColorMap.get(key) || NON_RED_PALETTE[0];
+
+        const ratio = totalWeight > 0 ? Math.max(0, item.weight) / totalWeight : 1 / count;
+        const sliceAngle = ratio * twoPi;
+        const startOffset = cursor;
+        const endOffset = cursor + sliceAngle;
+        cursor = endOffset;
+        return {
+          index,
+          item,
+          color,
+          startOffset,
+          endOffset,
+          midOffset: startOffset + sliceAngle / 2,
+          sliceAngle
+        };
+      });
+    }
+
+    /** 確率に比例した幅でルーレット盤面を描画 */
+    function drawWheel() {
+      const layouts = getSliceLayouts().filter((s) => s.sliceAngle > 0);
+      if (layouts.length === 0) return;
 
       const cx = wheelSize / 2;
       const cy = wheelSize / 2;
-      const outerRadius = wheelSize / 2 - 8;
-      const sliceAngle = (Math.PI * 2) / count;
+
+      // 極細マス（外周コールアウトが必要なマス）があるか事前判定
+      const prelimRadius = wheelSize / 2 - 10;
+      const minInlineFont = 16;
+      const needsCalloutSpace = layouts.some(
+        (s) => prelimRadius * 0.74 * s.sliceAngle * 0.82 < minInlineFont
+      );
+
+      const calloutReserve = needsCalloutSpace
+        ? Math.max(46, Math.floor(wheelSize * 0.10))
+        : 44;
+      const outerRadius = Math.max(70, wheelSize / 2 - calloutReserve);
+      const centerRadius = Math.max(22, outerRadius * 0.16);
+
+      // 外枠リムの位置に合わせて上部の針（ポインター）を配置
+      if (pointerEl) {
+        const rimTopY = cy - (outerRadius + 6);
+        pointerEl.style.top = `${Math.round(rimTopY - 56)}px`;
+      }
 
       ctx.clearRect(0, 0, wheelSize, wheelSize);
 
-      // 外枠の雪＆氷の二重リム（明るい背景に映える純白リム）
+      // 外枠の雪＆氷の二重リム
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, outerRadius + 6, 0, Math.PI * 2);
@@ -910,57 +1395,92 @@
       ctx.stroke();
       ctx.restore();
 
-      // 各セクションを均等に描画
-      for (let i = 0; i < count; i++) {
-        const startAngle = currentAngle + i * sliceAngle;
-        const endAngle = startAngle + sliceAngle;
-        const color = PALETTE[i % PALETTE.length];
+      // パス1：確率比に応じた角度で各セクターを塗りつぶす（極細マスを白線で潰さないため分離）
+      for (let i = 0; i < layouts.length; i++) {
+        const s = layouts[i];
+        const startAngle = currentAngle + s.startOffset;
+        const endAngle = currentAngle + s.endOffset;
 
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(cx, cy);
         ctx.arc(cx, cy, outerRadius, startAngle, endAngle);
         ctx.closePath();
-        ctx.fillStyle = color;
+        ctx.fillStyle = s.color;
         ctx.fill();
+        ctx.restore();
+      }
 
-        // 区切り線
-        ctx.lineWidth = 3;
+      // パス2：白の区切り線と内側・外側の輪郭線を描画
+      if (layouts.length > 1) {
+        ctx.save();
         ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'butt';
+        for (let i = 0; i < layouts.length; i++) {
+          const boundaryAngle = currentAngle + layouts[i].startOffset;
+          const cosA = Math.cos(boundaryAngle);
+          const sinA = Math.sin(boundaryAngle);
+          ctx.beginPath();
+          ctx.moveTo(cx + cosA * (centerRadius * 0.9), cy + sinA * (centerRadius * 0.9));
+          ctx.lineTo(cx + cosA * outerRadius, cy + sinA * outerRadius);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
-        // テキスト描画（中央から外周方向へ配置）
-        const midAngle = startAngle + sliceAngle / 2;
+      // 盤面の内枠境界（白）
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerRadius, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.restore();
+
+      // パス3：マス内に文字を大きく見やすく描画（極細マスはコールアウトへ回す）
+      const calloutSlices = [];
+      const maxTextWidth = outerRadius * 0.62;
+      const targetMaxFont = Math.max(24, Math.min(54, Math.floor(outerRadius * 0.21)));
+
+      for (let i = 0; i < layouts.length; i++) {
+        const s = layouts[i];
+        const maxTextHeight = outerRadius * 0.74 * s.sliceAngle * 0.82;
+
+        if (maxTextHeight < minInlineFont) {
+          calloutSlices.push(s);
+          continue;
+        }
+
+        const midAngle = currentAngle + s.midOffset;
+        const label = s.item.label;
+        let fontSize = Math.min(targetMaxFont, Math.floor(maxTextHeight));
+
+        ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(midAngle);
 
-        const label = items[i].label;
-        const maxTextWidth = outerRadius * 0.56;
-        let fontSize = Math.max(14, Math.min(32, Math.floor(outerRadius * 0.145)));
-        if (count > 8) {
-          fontSize = Math.max(12, Math.floor(fontSize * (8 / count)));
-        }
-
-        ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', sans-serif`;
-        while (ctx.measureText(label).width > maxTextWidth && fontSize > 11) {
+        ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif`;
+        while (ctx.measureText(label).width > maxTextWidth && fontSize > 14) {
           fontSize -= 1;
-          ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', sans-serif`;
+          ctx.font = `900 ${fontSize}px 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif`;
         }
 
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
 
-        // 読みやすさのための薄いドロップシャドウ
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-        ctx.fillText(label, outerRadius * 0.86 + 1.5, 1.5);
+        // 高コントラストな縁取り＋白文字
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.lineWidth = Math.max(3, fontSize * 0.14);
+        ctx.strokeText(label, outerRadius * 0.89, 0);
 
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(label, outerRadius * 0.86, 0);
+        ctx.fillText(label, outerRadius * 0.89, 0);
         ctx.restore();
       }
 
       // 中央の装飾ハブ（雪の結晶モチーフ）
-      const centerRadius = Math.max(24, outerRadius * 0.17);
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, centerRadius, 0, Math.PI * 2);
@@ -976,6 +1496,103 @@
       ctx.restore();
 
       drawSnowflakeIcon(cx, cy, centerRadius * 0.55);
+
+      // パス4：極細マス（0.5% 等）は外周に引き出し線＋大型ピルバッジで明瞭に表示
+      if (calloutSlices.length > 0) {
+        const badgeFontSize = Math.max(17, Math.min(24, Math.floor(wheelSize * 0.036)));
+        const badgeHeight = Math.round(badgeFontSize * 1.45);
+        const badgeRadius = outerRadius + calloutReserve * 0.56;
+
+        // 複数コールアウトが近い場合に重ならないよう角度を微調整
+        const badgeItems = calloutSlices
+          .map((s) => ({
+            s,
+            midAngle: currentAngle + s.midOffset,
+            badgeAngle: currentAngle + s.midOffset
+          }))
+          .sort((a, b) => a.badgeAngle - b.badgeAngle);
+
+        const minAngleGap = 0.24;
+        for (let i = 1; i < badgeItems.length; i++) {
+          if (badgeItems[i].badgeAngle - badgeItems[i - 1].badgeAngle < minAngleGap) {
+            badgeItems[i].badgeAngle = badgeItems[i - 1].badgeAngle + minAngleGap;
+          }
+        }
+
+        for (let i = 0; i < badgeItems.length; i++) {
+          const { s, midAngle, badgeAngle } = badgeItems[i];
+          const label = s.item.label;
+
+          const startX = cx + Math.cos(midAngle) * (outerRadius * 0.92);
+          const startY = cy + Math.sin(midAngle) * (outerRadius * 0.92);
+          const rawBx = cx + Math.cos(badgeAngle) * badgeRadius;
+          const rawBy = cy + Math.sin(badgeAngle) * badgeRadius;
+
+          ctx.save();
+          ctx.font = `900 ${badgeFontSize}px 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif`;
+          const textWidth = ctx.measureText(label).width;
+          const badgeWidth = Math.max(badgeHeight + 8, Math.ceil(textWidth + badgeFontSize * 1.1));
+
+          // Canvas端からはみ出さないように座標をクランプ
+          const pad = 4;
+          const bx = Math.max(badgeWidth / 2 + pad, Math.min(wheelSize - badgeWidth / 2 - pad, rawBx));
+          const by = Math.max(badgeHeight / 2 + pad, Math.min(wheelSize - badgeHeight / 2 - pad, rawBy));
+
+          // 引き出し線（濃い縁＋白芯でどの背景でも視認性を確保）
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.lineTo(bx, by);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // 丸ピルバッジ本体
+          const rx = bx - badgeWidth / 2;
+          const ry = by - badgeHeight / 2;
+          const r = badgeHeight / 2;
+
+          ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.moveTo(rx + r, ry);
+          ctx.lineTo(rx + badgeWidth - r, ry);
+          ctx.arcTo(rx + badgeWidth, ry, rx + badgeWidth, ry + r, r);
+          ctx.lineTo(rx + badgeWidth, ry + badgeHeight - r);
+          ctx.arcTo(rx + badgeWidth, ry + badgeHeight, rx + badgeWidth - r, ry + badgeHeight, r);
+          ctx.lineTo(rx + r, ry + badgeHeight);
+          ctx.arcTo(rx, ry + badgeHeight, rx, ry + badgeHeight - r, r);
+          ctx.lineTo(rx, ry + r);
+          ctx.arcTo(rx, ry, rx + r, ry, r);
+          ctx.closePath();
+
+          ctx.fillStyle = s.color;
+          ctx.fill();
+
+          ctx.shadowColor = 'transparent';
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+
+          // バッジ内の文字
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+          ctx.lineWidth = Math.max(2.5, badgeFontSize * 0.14);
+          ctx.strokeText(label, bx, by + 0.5);
+
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(label, bx, by + 0.5);
+          ctx.restore();
+        }
+      }
     }
 
     // ==========================================
@@ -1005,16 +1622,24 @@
 
     /** 現在の角度で上部の針（-PI/2）が指しているインデックスを取得 */
     function getIndexAtPointer(angle) {
-      const count = items.length;
+      const layouts = getSliceLayouts().filter((s) => s.sliceAngle > 0);
+      if (layouts.length === 0) return 0;
+
       const twoPi = Math.PI * 2;
-      const sliceAngle = twoPi / count;
       const pointerAngle = -Math.PI / 2;
       const normalized = (((pointerAngle - angle) % twoPi) + twoPi) % twoPi;
-      return Math.floor(normalized / sliceAngle) % count;
+
+      for (let i = 0; i < layouts.length; i++) {
+        if (normalized >= layouts[i].startOffset && normalized < layouts[i].endOffset) {
+          return layouts[i].index;
+        }
+      }
+      return layouts[layouts.length - 1].index;
     }
 
     /** 針を軽く弾ませる */
     function bouncePointer() {
+      if (motionQuery.matches) return;
       pointerEl.classList.remove('pointer-bounce');
       void pointerEl.offsetWidth;
       pointerEl.classList.add('pointer-bounce');
@@ -1034,23 +1659,21 @@
 
       isSpinning = true;
       spinBtn.disabled = true;
-      reloadBtn.disabled = true;
-      spinBtnText.textContent = '回転中...';
-      fitSpinButtonText();
+      editBtn.disabled = true;
 
-      // 当選する項目を確率に基づいて決定
+      // 当選する項目を確率に基づいて決定し、比例レイアウト上の停止位置を求める
       const winningIndex = pickWeightedIndex();
+      const layouts = getSliceLayouts();
+      const winLayout = layouts[winningIndex] || layouts[0];
 
-      const count = items.length;
       const twoPi = Math.PI * 2;
-      const sliceAngle = twoPi / count;
+      // 当選マスの内側（端を避けた20%〜80%の位置）にピタリと止まる角度を計算
+      const randomOffsetInSlice = (0.20 + Math.random() * 0.60) * winLayout.sliceAngle;
+      const targetPointerPos = -Math.PI / 2 - (winLayout.startOffset + randomOffsetInSlice);
 
-      // 当選マスの内側（端を避けた18%〜82%の位置）にピタリと止まる角度を計算
-      const randomOffsetInSlice = (0.18 + Math.random() * 0.64) * sliceAngle;
-      const targetPointerPos = -Math.PI / 2 - (winningIndex * sliceAngle + randomOffsetInSlice);
-
-      // 現在の角度から時計回りに 6〜8回転 プラスして目標角度へ到達させる
-      const extraSpins = (6 + Math.floor(Math.random() * 3)) * twoPi;
+      // 現在の角度から時計回りに回転（動きを減らす設定時は1〜2回転・1.2秒に短縮）
+      const reducedMotion = motionQuery.matches;
+      const extraSpins = (reducedMotion ? 1 : 6 + Math.floor(Math.random() * 3)) * twoPi;
       const currentMod = ((currentAngle % twoPi) + twoPi) % twoPi;
       const targetMod = ((targetPointerPos % twoPi) + twoPi) % twoPi;
       let delta = targetMod - currentMod;
@@ -1061,7 +1684,7 @@
       const startAngle = currentAngle;
       const targetAngle = startAngle + extraSpins + delta;
 
-      const duration = 4500; // 4.5秒
+      const duration = reducedMotion ? 1200 : 4500;
       const startTime = performance.now();
       let prevIndex = getIndexAtPointer(currentAngle);
 
@@ -1093,7 +1716,7 @@
 
           isSpinning = false;
           spinBtn.disabled = false;
-          reloadBtn.disabled = false;
+          editBtn.disabled = false;
           spinBtnText.textContent = 'スタート！';
           fitSpinButtonText();
 
@@ -1107,25 +1730,37 @@
     }
 
     // ==========================================
-    // 6. 当選モーダル＆紙吹雪（Confetti）
+    // 6. 当選モーダル（ネイティブ<dialog>）＆紙吹雪（Confetti）
     // ==========================================
     function showResult(index) {
       const winner = items[index];
-      resultText.textContent = winner.label;
+      resultText.textContent = winner ? winner.label : '';
 
-      resultModal.classList.remove('hidden');
-      resultModal.classList.add('flex');
+      if (typeof resultModal.showModal === 'function') {
+        if (!resultModal.open) {
+          resultModal.showModal();
+        }
+      } else {
+        resultModal.setAttribute('open', '');
+      }
 
       launchConfetti();
     }
 
     function closeResultModal() {
-      resultModal.classList.add('hidden');
-      resultModal.classList.remove('flex');
+      if (typeof resultModal.close === 'function') {
+        if (resultModal.open) {
+          resultModal.close();
+        }
+      } else {
+        resultModal.removeAttribute('open');
+      }
     }
 
     /** 紙吹雪の生成とアニメーション */
     function launchConfetti() {
+      if (motionQuery.matches) return;
+
       const w = window.innerWidth;
       const h = window.innerHeight;
       confettiParticles = [];
@@ -1191,17 +1826,78 @@
     // 7. イベントリスナー＆初期化
     // ==========================================
     spinBtn.addEventListener('click', startSpin);
-    reloadBtn.addEventListener('click', loadFromSpreadsheet);
+    editBtn.addEventListener('click', openEditModal);
+
+    addRowBtn.addEventListener('click', () => {
+      const currentRows = Array.from(editRowsContainer.querySelectorAll('.edit-weight-input'));
+      let totalScaled = 0;
+      for (const inp of currentRows) {
+        const val = parseStrictPositiveNumber(inp.value);
+        if (!Number.isNaN(val)) totalScaled += Math.round(val * 100);
+      }
+      const remaining = totalScaled < 10000 ? (10000 - totalScaled) / 100 : '';
+      const newRow = createEditRowElement('', remaining);
+      editRowsContainer.appendChild(newRow);
+      evaluateEditForm();
+      newRow.querySelector('.edit-point-input').focus();
+    });
+
+    autoBalanceBtn.addEventListener('click', autoBalanceWeights);
+    resetDefaultBtn.addEventListener('click', () => renderEditRows(DEFAULT_ITEMS));
+    cancelEditBtn.addEventListener('click', closeEditModal);
+    saveEditBtn.addEventListener('click', saveEditedItems);
 
     closeModalBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       closeResultModal();
     });
 
-    // モーダル背景のタップでも閉じる
-    resultModal.addEventListener('click', () => {
-      closeResultModal();
+    function attachBackdropClose(dialogEl, cardSelector, closeFn) {
+      dialogEl.addEventListener('click', (e) => {
+        if (e.target !== dialogEl) return;
+        const card = dialogEl.querySelector(cardSelector);
+        if (!card) {
+          closeFn();
+          return;
+        }
+        const rect = card.getBoundingClientRect();
+        const clickedOutside =
+          e.clientX < rect.left ||
+          e.clientX > rect.right ||
+          e.clientY < rect.top ||
+          e.clientY > rect.bottom;
+        if (clickedOutside) {
+          closeFn();
+        }
+      });
+    }
+
+    attachBackdropClose(resultModal, '.modal-card', closeResultModal);
+    attachBackdropClose(editModal, '.edit-card', closeEditModal);
+
+    resultModal.addEventListener('close', () => {
+      if (!isSpinning && spinBtn && !spinBtn.disabled) {
+        spinBtn.focus({ preventScroll: true });
+      }
     });
+
+    editModal.addEventListener('close', () => {
+      if (!isSpinning && editBtn && !editBtn.disabled) {
+        editBtn.focus({ preventScroll: true });
+      }
+    });
+
+    if (typeof motionQuery.addEventListener === 'function') {
+      motionQuery.addEventListener('change', () => {
+        if (motionQuery.matches && snowAnimId) {
+          cancelAnimationFrame(snowAnimId);
+          snowAnimId = null;
+          snowCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        } else if (!motionQuery.matches && !snowAnimId) {
+          animateSnow();
+        }
+      });
+    }
 
     window.addEventListener('resize', resizeCanvases);
     window.addEventListener('orientationchange', () => {
@@ -1209,13 +1905,17 @@
     });
 
     window.onload = function () {
+      loadSavedItems();
       resizeCanvases();
       animateSnow();
-      loadFromSpreadsheet();
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(fitSpinButtonText);
+        document.fonts.ready.then(() => {
+          fitSpinButtonText();
+          drawWheel();
+        });
       }
     };
   </script>
 </body>
+
 </html>
