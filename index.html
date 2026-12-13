@@ -5,19 +5,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>お菓子ルーレット</title>
+  <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="お菓子ルーレット" />
   <meta name="theme-color" content="#7dd3fc" />
-  <script>
-    if (window.location.protocol !== 'file:') {
-      const m = document.createElement('link');
-      m.rel = 'manifest';
-      m.href = './manifest.json';
-      document.head.appendChild(m);
-    }
-  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -113,21 +109,22 @@
     @media (orientation: portrait) {
       .app-layout {
         flex-direction: column;
-        padding: 1rem;
-        gap: 1rem;
+        padding: 0.75rem 0.5rem 1rem;
+        gap: 0.75rem;
       }
 
       .wheel-area {
-        flex: 1 1 auto;
+        flex: 1 1 0%;
         width: 100%;
         height: auto;
+        padding-top: 2.5rem;
       }
 
       .control-area {
         flex: 0 0 auto;
         width: 100%;
         height: auto;
-        padding-bottom: 0.75rem;
+        padding: 0 0.5rem 0.5rem;
       }
     }
 
@@ -507,6 +504,8 @@
     let currentAngle = -Math.PI / 2;
     let isSpinning = false;
     let wheelSize = 320;
+    let pointerWidth = 78;
+    let pointerHeight = 90;
 
     let snowFlakes = [];
     let snowAnimId = null;
@@ -1268,13 +1267,29 @@
 
     /** コンテナサイズに合わせてCanvasを高DPIリサイズ */
     function resizeCanvases() {
-      const rect = wheelArea.getBoundingClientRect();
-      const maxDim = Math.min(rect.width, rect.height);
-      wheelSize = Math.max(220, Math.floor(maxDim - 16));
+      const areaStyle = getComputedStyle(wheelArea);
+      const padX = (parseFloat(areaStyle.paddingLeft) || 0) + (parseFloat(areaStyle.paddingRight) || 0);
+      const padY = (parseFloat(areaStyle.paddingTop) || 0) + (parseFloat(areaStyle.paddingBottom) || 0);
+      const availW = Math.max(200, wheelArea.clientWidth - padX);
+      const availH = Math.max(200, wheelArea.clientHeight - padY);
+
+      const minDim = Math.min(availW, availH);
+      const scale = Math.max(0.60, Math.min(1, minDim / 620));
+      pointerWidth = Math.round(78 * scale);
+      pointerHeight = Math.round(90 * scale);
+      const pointerSvg = pointerEl ? pointerEl.querySelector('svg') : null;
+      if (pointerSvg) {
+        pointerSvg.setAttribute('width', String(pointerWidth));
+        pointerSvg.setAttribute('height', String(pointerHeight));
+      }
+
+      const pointerProtrusion = Math.ceil(pointerHeight * 0.70);
+      wheelSize = Math.max(200, Math.floor(Math.min(availW - 6, availH - pointerProtrusion)));
 
       const dpr = window.devicePixelRatio || 1;
       wheelWrapper.style.width = `${wheelSize}px`;
       wheelWrapper.style.height = `${wheelSize}px`;
+      wheelWrapper.style.marginTop = `${Math.round(pointerProtrusion * 0.55)}px`;
 
       wheelCanvas.style.width = `${wheelSize}px`;
       wheelCanvas.style.height = `${wheelSize}px`;
@@ -1371,15 +1386,15 @@
       );
 
       const calloutReserve = needsCalloutSpace
-        ? Math.max(46, Math.floor(wheelSize * 0.10))
-        : 44;
+        ? Math.max(36, Math.floor(wheelSize * 0.095))
+        : 10;
       const outerRadius = Math.max(70, wheelSize / 2 - calloutReserve);
       const centerRadius = Math.max(22, outerRadius * 0.16);
 
       // 外枠リムの位置に合わせて上部の針（ポインター）を配置
       if (pointerEl) {
         const rimTopY = cy - (outerRadius + 6);
-        pointerEl.style.top = `${Math.round(rimTopY - 56)}px`;
+        pointerEl.style.top = `${Math.round(rimTopY - pointerHeight * 0.65)}px`;
       }
 
       ctx.clearRect(0, 0, wheelSize, wheelSize);
@@ -1903,11 +1918,25 @@
     window.addEventListener('orientationchange', () => {
       setTimeout(resizeCanvases, 150);
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', resizeCanvases);
+    }
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => resizeCanvases()).observe(wheelArea);
+    }
 
     window.onload = function () {
       loadSavedItems();
       resizeCanvases();
       animateSnow();
+      if (
+        'serviceWorker' in navigator &&
+        (window.location.protocol === 'https:' ||
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1')
+      ) {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+      }
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => {
           fitSpinButtonText();
